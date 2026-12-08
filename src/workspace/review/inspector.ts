@@ -1,135 +1,409 @@
-import { UiSchema } from 'effect/ui';
-import { Html } from 'effect/ui/html';
-import { Schema } from 'effect';
-import { findChange, interactionsOf, valuesFor, type Board, type Selected } from './board-state';
+// The inspector: a compact, icon-first panel. It shows only the sections that apply to the selected element.
+// Its controls are in controls/controls.ts.
+import {
+  AlignCenter, AlignHorizontalSpaceAround, AlignHorizontalSpaceBetween, AlignJustify, AlignLeft, AlignRight, AlignVerticalSpaceAround, ALargeSmall,
+  ArrowDown, ArrowDownToLine, ArrowLeftToLine, ArrowRight, ArrowRightToLine, ArrowUpDown, ArrowUpToLine,
+  BetweenHorizontalStart, BetweenVerticalStart, Bold, Boxes, ChevronsRightLeft, Droplet, FoldHorizontal, FoldVertical, Italic, LayoutGrid,
+  LetterText, Maximize, Monitor, MousePointer2, MousePointer2Off, MousePointerClick, MoveHorizontal, ScanLine, PanelBottomDashed, PanelLeftDashed,
+  PanelLeftRightDashed, PanelRightDashed, PanelTopBottomDashed, PanelTopDashed, Ruler, Scan, Smartphone, Square,
+  SquareDashed, SquareRoundCorner, Strikethrough, Tablet, Underline, UnfoldHorizontal, UnfoldVertical, Weight, WrapText,
+} from 'lucide';
+import { icon } from '../../ui/icon';
+import { interactionsOf } from './board-state';
 import { Message } from './board-message';
 import { Interaction, interactionLabel, mediaOptions } from './change-set';
-import { colorValue } from './controls/named-colors';
-import { sharedColors } from './controls/theme-colors';
-import { propertyGroups } from './properties';
+import { editableProperties } from './properties';
 import { selectorFor } from './selection';
 import { textField } from './text-field';
 import { variantChoice } from './variant-choice';
+import {
+  alignmentMatrix, colorInput, iconChoices, set, iconToggle, numberInput, optionalSection, read, resetAction, tip,
+  type Ctx,
+} from './controls/controls';
+import {
+  alignmentOf, alignmentStyles, distributeProperty, flowOf, flowStyles, hasLine, isBold, isItalic, normalize, pixels, px,
+  sizeModeOf, sizeStyles, toggleBold, toggleLine, transparent, type Flow, type SizeMode,
+} from './controls/css';
+import './inspector.css';
 
-const EditMessage = UiSchema.TaggedEnum({ Input: { text: Schema.String }, Blur: {}, Reset: {} });
-const EditEvent = UiSchema.TaggedEnum({ Committed: { value: Schema.String }, ResetRequested: {} });
-const PropertyRow = Html.component({
-  name: 'ReviewProperty',
-  props: Schema.Struct({
-    property: Schema.String, label: Schema.String, options: Schema.Array(Schema.String),
-    before: Schema.String, value: Schema.String, changed: Schema.Boolean,
-  }),
-  model: Schema.NullOr(Schema.String),
-  message: EditMessage,
-  events: EditEvent,
-}).make({
-  init: () => null,
-  update: {
-    Input: ($, { text }) => text.trim()
-      ? $.set(null).emit(EditEvent.Committed({ value: text }))
-      : '',
-    Blur: ($) => $.model === '' ? $.set(null).emit(EditEvent.ResetRequested()) : $.model,
-    Reset: ($) => $.set(null).emit(EditEvent.ResetRequested()),
-  },
-  view: (h, draft) => {
-    const { property, label, options, before, value, changed } = h.props;
-    const list = options.length ? `review-options-${property}` : undefined;
-    const field = `review-${property}`;
-    return h.div.class(changed ? 'property changed' : 'property').children(
-      h.label.attr('for', field).children(label, h.code.attr('aria-hidden', 'true').children(property)),
-      h.input.id(field).attr('list', list).value(draft ?? value)
-        .on('input', ({ value: text }) => EditMessage.Input({ text })).on('blur', EditMessage.Blur()),
-      list && h.datalist.id(list).children(options.map(option => h.option.attr('value', option))),
-      changed
-        ? h.button.class('reset').attrs({ type: 'button', 'aria-label': `Reset ${label}`, title: `Reset to ${before}` })
-          .on('click', EditMessage.Reset()).children('↺')
-        : h.span,
-    );
-  },
-});
+const widthIcons = [MoveHorizontal, Smartphone, Tablet, Monitor];
+const stateIcons = { base: MousePointer2Off, hover: MousePointer2, focus: ScanLine, pressed: MousePointerClick };
 
-// A one-line view of an encoded value. The full value is in the title and in the exported change.
-function summary(value: unknown) {
-  const text = JSON.stringify(value) ?? 'undefined';
-  return text.length > 80 ? text.slice(0, 79) + '…' : text;
-}
-
-export function inspector(h: Html.H<Message>, model: Board, selected: Selected, variantName: string) {
+function targetSection(c: Ctx, variantName: string) {
+  const { h, model, selected } = c;
+  const { identity } = selected;
   const { scope } = model;
-  const { identity, routeId, viewport, source, state } = selected;
+  const count = scope.instances === 'all' ? selected.matchingCount : 1;
   const selectedSelector = selectorFor(identity, 'one');
-  const colors = sharedColors(model).map(color => colorValue(color.name));
-  return h.section.class('inspector').attr('aria-label', 'Inspector').children(
+  return h.section.class('group target').attr('aria-label', 'Target').children(
+    h.p.class('summary').children(
+      h.strong(identity.label),
+      tip(c, 'target:count', `${count} ${count === 1 ? 'element' : 'elements'} in ${variantName}`, tooltip =>
+        tooltip.trigger(h.button.class('count').attrs({ type: 'button', 'aria-label': `${count} ${count === 1 ? 'element' : 'elements'} in ${variantName}` }))
+          .children(String(count))),
+    ),
     h.nav.class('crumbs').attr('aria-label', 'Element path').children(
       selected.crumbs.map(crumb => h.button.key(crumb.selector).attrs({
         type: 'button', 'aria-current': crumb.selector === selectedSelector ? 'true' : undefined,
       }).on('click', Message.ChoseAncestor({ selector: crumb.selector })).children(crumb.label)),
     ),
-    h.dl(
-      h.div(h.dt('Variant'), h.dd(variantName)),
-      h.div(h.dt('Route'), h.dd(routeId ?? '—')),
-      h.div(h.dt('Viewport'), h.dd(`${viewport.width} × ${viewport.height}`)),
-      h.div(h.dt('Component'), h.dd(source?.component ?? '—', source?.instancePath && h.code(source.instancePath))),
-      h.div(h.dt('Shows in'), h.dd(selected.action?.label
-        ?? (selected.context ? `${selected.context.tab} tab of ${selected.context.list} (no declared state)` : '—'))),
-      h.div(h.dt('State'), h.dd(state
-        ? [
-          `Log entry #${state.seq}`,
-          h.code.attr('title', JSON.stringify(state.model)).children('Model ', summary(state.model)),
-          h.code.attr('title', JSON.stringify(state.props)).children('Props ', summary(state.props)),
-        ]
-        : '—')),
-    ),
-    h.section.class('scope').attr('aria-labelledby', 'scope-title').children(
-      h.h3.id('scope-title').children('Scope'),
-      h.p(h.span('Variant'), variantName, variantChoice({ h, model, selected })),
-      identity.reviewKey ? h.fieldset(
-        h.legend('Elements'),
-        h.label(
-          h.input.attrs({ type: 'radio', name: 'instances' }).checked(scope.instances === 'one')
-            .on('change', Message.ScopeChanged({ scope: { ...scope, instances: 'one' } })),
-          identity.path ? `This element in ${identity.reviewId} (${identity.reviewKey}) only` : `This ${identity.reviewId} (${identity.reviewKey}) only`,
-        ),
-        h.label(
-          h.input.attrs({ type: 'radio', name: 'instances' }).checked(scope.instances === 'all')
-            .on('change', Message.ScopeChanged({ scope: { ...scope, instances: 'all' } })),
-          identity.path ? `The same element in every ${identity.reviewId} in ${variantName}` : `Every ${identity.reviewId} in ${variantName}`,
-        ),
-      ) : h.p(h.span('Elements'), 'This element only'),
-      identity.reviewKey && scope.instances === 'all' && h.p(
-        `${selected.matchingCount} matching ${selected.matchingCount === 1 ? 'element' : 'elements'} in this preview`,
-      ),
-      h.label('Widths', h.select.value(scope.media).on('change', ({ value }) =>
-        Message.ScopeChanged({ scope: { ...scope, media: value } }),
-      ).children(mediaOptions.map(option => h.option.attr('value', option.value).children(option.label)))),
-      selected.states.length > 0 && h.label('State', h.select.value(scope.interaction).on('change', ({ value }) =>
-        Message.ScopeChanged({ scope: { ...scope, interaction: Interaction.literals.find(state => state === value) ?? 'base' } }),
-      ).children(interactionsOf(selected).map(state => h.option.attr('value', state).children(interactionLabel(state))))),
-    ),
-    textField({ h, model, selected }),
-    propertyGroups.map(group => h.details.attr('open', '').children(
-      h.summary(group.name),
-      group.properties.map(property => {
-        const change = findChange(model, selected, scope, property.name);
-        const before = valuesFor(selected, scope).before[property.name];
-        return PropertyRow(h, {
-          key: `${selectorFor(identity, scope.instances)}|${scope.media}|${scope.interaction}|${property.name}`,
-          props: { property: property.name, label: property.label, options: property.options ?? (/(^|-)color$/.test(property.name) ? colors : []),
-            before, value: change?.style?.after ?? before, changed: Boolean(change) },
-          onEmit: {
-            Committed: ({ value }) => Message.PropertyChanged({ property: property.name, value }),
-            ResetRequested: () => Message.StylesReset({ properties: [property.name] }),
-          },
-        });
+    componentState(c),
+    textField(c),
+    h.div.class('row').children(
+      variantChoice(c),
+      identity.reviewKey && iconChoices(c, {
+        id: 'instances', label: 'Elements', value: scope.instances,
+        choices: [
+          { value: 'one', label: 'This element only', icon: Square },
+          { value: 'all', label: `Every ${identity.reviewId}`, icon: Boxes },
+        ],
+        choose: value => Message.ScopeChanged({ scope: { ...scope, instances: value === 'all' ? 'all' : 'one' } }),
       }),
-    )),
-    h.label.class('note').children('Note', h.textarea.attrs({
-      rows: '3', placeholder: 'Describe a change that the properties above cannot express.',
-    }).value(model.note).on('input', ({ value }) => Message.NoteEdited({ note: value }))),
-    h.div.class('actions').children(
+      iconChoices(c, {
+        id: 'widths', label: 'Widths', value: scope.media,
+        choices: mediaOptions.map((option, index) => ({ value: option.value, label: option.label, icon: widthIcons[index] })),
+        choose: value => Message.ScopeChanged({ scope: { ...scope, media: value } }),
+      }),
+      selected.states.length > 0 && iconChoices(c, {
+        id: 'interaction', label: 'State', value: scope.interaction,
+        choices: interactionsOf(selected).map(state => ({ value: state, label: interactionLabel(state), icon: stateIcons[state] })),
+        choose: value => Message.ScopeChanged({ scope: { ...scope, interaction: Interaction.literals.find(state => state === value) ?? 'base' } }),
+      }),
+    ),
+  );
+}
+
+/** The component state that shows the element: a declared state, or a warning when none is declared. */
+function componentState(c: Ctx) {
+  const { h, selected } = c;
+  if (selected.action) return h.p.class('component-state').children('Shows in ', h.strong(selected.action.label));
+  if (!selected.context) return null;
+  return h.p.class('component-state missing').attr('role', 'note').children(
+    `Shows in the ${selected.context.tab} tab of ${selected.context.list}. No declared state opens it, so an agent cannot reproduce a change here.`,
+  );
+}
+
+function layoutSection(c: Ctx) {
+  const { h } = c;
+  const display = read(c, 'display');
+  const direction = read(c, 'flex-direction');
+  const flow = flowOf(display.value, direction.value);
+  const values = Object.fromEntries(['align-items', 'justify-content', 'justify-items'].map(property => [property, read(c, property).value]));
+  const distribute = distributeProperty(flow);
+  const spaced = distribute ? normalize(values[distribute]) === 'space-between' : false;
+  const gap = read(c, 'gap');
+  const wrap = read(c, 'flex-wrap');
+  return h.section.class('group').attr('aria-label', 'Layout').children(
+    h.header(h.h3('Layout'), resetAction(c, ['display', 'flex-direction', 'flex-wrap', 'align-items', 'justify-content', 'justify-items', 'gap'], 'layout')),
+    h.div.class('row').children(
+      iconChoices(c, {
+        id: 'flow', label: 'Flow', value: display.mixed || direction.mixed ? null : flow,
+        choices: [
+          { value: 'block', label: 'No layout', icon: SquareDashed },
+          { value: 'vertical', label: 'Vertical', icon: ArrowDown },
+          { value: 'horizontal', label: 'Horizontal', icon: ArrowRight },
+          { value: 'grid', label: 'Grid', icon: LayoutGrid },
+        ],
+        choose: value => set(flowStyles(value as Flow)),
+      }),
+      iconToggle(c, {
+        id: 'wrap', label: 'Wrap', icon: WrapText, pressed: wrap.value === 'wrap', disabled: flow !== 'horizontal' && flow !== 'vertical',
+        message: set([{ property: 'flex-wrap', value: wrap.value === 'wrap' ? 'nowrap' : 'wrap' }]),
+      }),
+    ),
+    h.div.class('row align').children(
+      alignmentMatrix(c, {
+        value: alignmentOf(flow, values), disabled: flow === 'block',
+        styles: (x, y) => alignmentStyles(flow, x, y),
+      }),
+      h.div.class('stack').children(
+        h.div.class('row').children(
+          numberInput(c, {
+            id: 'gap', label: 'Gap', icon: flow === 'vertical' ? BetweenHorizontalStart : BetweenVerticalStart,
+            value: pixels(gap.value) ?? 0, mixed: gap.mixed, min: 0, unit: 'px', disabled: flow === 'block',
+            styles: value => [{ property: 'gap', value: px(value) }],
+          }),
+          distribute && iconToggle(c, {
+            id: 'space-between', label: 'Space between', icon: AlignHorizontalSpaceBetween, pressed: spaced,
+            message: set([{ property: distribute, value: spaced ? 'start' : 'space-between' }]),
+          }),
+        ),
+      ),
+    ),
+  );
+}
+
+const spaces = {
+  padding: {
+    name: 'padding', min: 0, vertical: PanelTopBottomDashed, horizontal: PanelLeftRightDashed,
+    top: PanelTopDashed, bottom: PanelBottomDashed, left: PanelLeftDashed, right: PanelRightDashed,
+  },
+  margin: {
+    name: 'margin', min: undefined, vertical: AlignVerticalSpaceAround, horizontal: AlignHorizontalSpaceAround,
+    top: ArrowUpToLine, bottom: ArrowDownToLine, left: ArrowLeftToLine, right: ArrowRightToLine,
+  },
+} as const;
+const sideNames = ['top', 'bottom', 'left', 'right'] as const;
+
+/** One field for each pair of opposite sides, or one for each side. A pair with two values shows both, as `16, 0`. */
+function spaceInputs(c: Ctx, space: 'padding' | 'margin') {
+  const { h, model } = c;
+  const { name, min, ...icons } = spaces[space];
+  const title = space === 'padding' ? 'Padding' : 'Margin';
+  const expanded = model.sides.includes(space);
+  const field = (id: 'vertical' | 'horizontal' | typeof sideNames[number], sides: typeof sideNames[number][]) => {
+    const values = sides.map(side => read(c, `${space}-${side}`));
+    const numbers = values.map(value => pixels(value.value) ?? 0);
+    const mixed = values.some(value => value.mixed);
+    const uneven = numbers.some(number => number !== numbers[0]);
+    const pair = id === 'vertical' || id === 'horizontal';
+    return numberInput(c, {
+      id: `${space}-${id}`, label: pair ? `${id === 'vertical' ? 'Vertical' : 'Horizontal'} ${name}` : `${title} ${id}`, icon: icons[id],
+      value: numbers[0], mixed: mixed || uneven, placeholder: !mixed && uneven ? numbers.map(number => Math.round(number * 10) / 10).join(', ') : undefined,
+      min, unit: 'px', styles: value => sides.map(side => ({ property: `${space}-${side}`, value: px(value) })),
+    });
+  };
+  return h.div.class('row space').children(
+    h.div.class('row').children(expanded
+      ? sideNames.map(side => field(side, [side]))
+      : [field('vertical', ['top', 'bottom']), field('horizontal', ['left', 'right'])]),
+    iconToggle(c, { id: `${space}-sides`, label: `Each side of the ${name}`, icon: Scan, pressed: expanded, message: Message.SidesToggled({ space }) }),
+  );
+}
+
+function spaceSection(c: Ctx) {
+  const { h } = c;
+  const properties = (['padding', 'margin'] as const).flatMap(space => sideNames.map(side => `${space}-${side}`));
+  return h.section.class('group').attr('aria-label', 'Space').children(
+    h.header(h.h3('Space'), resetAction(c, properties, 'space')),
+    spaceInputs(c, 'padding'),
+    spaceInputs(c, 'margin'),
+  );
+}
+
+function sizeSection(c: Ctx) {
+  const { h, selected } = c;
+  const grow = read(c, 'flex-grow');
+  const maxWidth = read(c, 'max-width');
+  const axisRow = (axis: 'width' | 'height') => {
+    const value = read(c, axis);
+    const mode = sizeModeOf(value.value, grow.value, axis, selected.parent);
+    const current = pixels(value.before) ?? 0;
+    const horizontal = axis === 'width';
+    return h.div.class('row').children(
+      numberInput(c, {
+        id: axis, label: horizontal ? 'Width' : 'Height', icon: horizontal ? MoveHorizontal : ArrowUpDown,
+        value: pixels(value.value) ?? current, mixed: value.mixed, min: 0, unit: 'px', disabled: mode !== 'fixed',
+        styles: next => sizeStyles(axis, 'fixed', next, selected.parent),
+      }),
+      iconChoices(c, {
+        id: `${axis}-mode`, label: `${horizontal ? 'Width' : 'Height'} mode`, value: mode,
+        choices: [
+          { value: 'fixed', label: 'Fixed', icon: Ruler },
+          { value: 'hug', label: 'Hug contents', icon: horizontal ? FoldHorizontal : FoldVertical },
+          { value: 'fill', label: 'Fill container', icon: horizontal ? UnfoldHorizontal : UnfoldVertical },
+        ],
+        choose: next => set(sizeStyles(axis, next as SizeMode, current, selected.parent)),
+      }),
+      horizontal && numberInput(c, {
+        id: 'max-width', label: 'Maximum width', icon: ChevronsRightLeft, value: maxWidth.value.endsWith('px') ? pixels(maxWidth.value) : null,
+        mixed: maxWidth.mixed, placeholder: maxWidth.mixed ? undefined : maxWidth.value === 'none' ? 'None' : maxWidth.value, min: 0, unit: 'px',
+        styles: value => [{ property: 'max-width', value: px(value) }], clear: [{ property: 'max-width', value: 'none' }],
+      }),
+    );
+  };
+  return h.section.class('group').attr('aria-label', 'Size').children(
+    h.header(h.h3('Size'), resetAction(c, ['width', 'max-width', 'height', 'flex-grow'], 'size')),
+    axisRow('width'),
+    axisRow('height'),
+  );
+}
+
+function appearanceSections(c: Ctx) {
+  const { h } = c;
+  const opacity = read(c, 'opacity');
+  const radius = read(c, 'border-radius');
+  const fill = read(c, 'background-color');
+  const borderStyle = read(c, 'border-style');
+  const borderWidth = read(c, 'border-width');
+  const borderColor = read(c, 'border-color');
+  const hasFill = fill.mixed || !transparent(fill.value);
+  const hasBorder = borderStyle.mixed || (normalize(borderStyle.value) !== 'none' && (pixels(borderWidth.value) ?? 0) > 0);
+  return [
+    h.section.class('group').attr('aria-label', 'Appearance').children(
+      h.header(h.h3('Appearance'), resetAction(c, ['opacity', 'border-radius'], 'appearance')),
+      h.div.class('row').children(
+        numberInput(c, {
+          id: 'opacity', label: 'Opacity', icon: Droplet, value: Math.round((Number.parseFloat(opacity.value) || 0) * 100),
+          mixed: opacity.mixed, min: 0, max: 100, unit: '%', styles: value => [{ property: 'opacity', value: String(value / 100) }],
+        }),
+        numberInput(c, {
+          id: 'radius', label: 'Corner radius', icon: SquareRoundCorner, value: pixels(radius.value) ?? 0,
+          mixed: radius.mixed, min: 0, unit: 'px', styles: value => [{ property: 'border-radius', value: px(value) }],
+        }),
+      ),
+    ),
+    optionalSection(c, {
+      id: 'fill', title: 'Fill', present: hasFill,
+      add: [{ property: 'background-color', value: '#ffffff' }],
+      remove: [{ property: 'background-color', value: 'transparent' }],
+      children: () => colorInput(c, { id: 'fill', label: 'Fill color', property: 'background-color' }),
+    }),
+    optionalSection(c, {
+      id: 'border', title: 'Border', present: hasBorder,
+      add: [{ property: 'border-style', value: 'solid' }, { property: 'border-width', value: '1px' }],
+      remove: [{ property: 'border-style', value: 'none' }],
+      children: () => h.div.class('row').children(
+        colorInput(c, { id: 'border', label: 'Border color', property: 'border-color' }),
+        numberInput(c, {
+          id: 'border-width', label: 'Border width', icon: Square, value: pixels(borderWidth.value) ?? 0,
+          mixed: borderWidth.mixed, min: 0, unit: 'px', styles: value => [{ property: 'border-width', value: px(value) }],
+        }),
+      ),
+    }),
+    c.model.scope.interaction === 'focus' && outlineSection(c),
+  ];
+}
+
+// The focus ring. It appears in the Focus state only, where an outline is the usual focus indicator.
+function outlineSection(c: Ctx) {
+  const { h } = c;
+  const style = read(c, 'outline-style');
+  const width = read(c, 'outline-width');
+  const color = read(c, 'outline-color');
+  const offset = read(c, 'outline-offset');
+  const present = style.mixed || (normalize(style.value) !== 'none' && (pixels(width.value) ?? 0) > 0);
+  return optionalSection(c, {
+    id: 'outline', title: 'Focus ring', present,
+    add: [{ property: 'outline-style', value: 'solid' }, { property: 'outline-width', value: '2px' }],
+    remove: [{ property: 'outline-style', value: 'none' }],
+    children: () => [
+      h.div.class('row').children(
+        colorInput(c, { id: 'outline', label: 'Focus ring color', property: 'outline-color' }),
+        numberInput(c, {
+          id: 'outline-width', label: 'Focus ring width', icon: Square, value: pixels(width.value) ?? 0,
+          mixed: width.mixed, min: 0, unit: 'px', styles: value => [{ property: 'outline-width', value: px(value) }],
+        }),
+      ),
+      h.div.class('row').children(
+        numberInput(c, {
+          id: 'outline-offset', label: 'Focus ring offset', icon: Maximize, value: pixels(offset.value) ?? 0,
+          mixed: offset.mixed, unit: 'px', styles: value => [{ property: 'outline-offset', value: px(value) }],
+        }),
+      ),
+    ],
+  });
+}
+
+function textSection(c: Ctx) {
+  const { h } = c;
+  const size = read(c, 'font-size');
+  const weight = read(c, 'font-weight');
+  const lineHeight = read(c, 'line-height');
+  const spacing = read(c, 'letter-spacing');
+  const color = read(c, 'color');
+  const align = read(c, 'text-align');
+  const style = read(c, 'font-style');
+  const decoration = read(c, 'text-decoration-line');
+  return h.section.class('group').attr('aria-label', 'Text').children(
+    h.header(h.h3('Text'), resetAction(c, ['font-size', 'font-weight', 'font-style', 'text-decoration-line', 'line-height', 'letter-spacing', 'color', 'text-align'], 'text')),
+    h.div.class('row').children(
+      numberInput(c, {
+        id: 'font-size', label: 'Font size', icon: ALargeSmall, value: pixels(size.value), mixed: size.mixed, min: 1, unit: 'px',
+        styles: value => [{ property: 'font-size', value: px(value) }],
+      }),
+      numberInput(c, {
+        id: 'font-weight', label: 'Font weight', icon: Weight, value: Number(weight.value) || 400, mixed: weight.mixed,
+        min: 100, max: 900, step: 100, styles: value => [{ property: 'font-weight', value: String(value) }],
+      }),
+    ),
+    h.div.class('row').children(
+      numberInput(c, {
+        id: 'line-height', label: 'Line height', icon: ArrowUpDown, value: pixels(lineHeight.value), mixed: lineHeight.mixed,
+        min: 0, unit: 'px', styles: value => [{ property: 'line-height', value: px(value) }],
+      }),
+      numberInput(c, {
+        id: 'letter-spacing', label: 'Letter spacing', icon: LetterText, value: pixels(spacing.value) ?? 0, mixed: spacing.mixed,
+        step: 0.1, unit: 'px', styles: value => [{ property: 'letter-spacing', value: px(value) }],
+      }),
+    ),
+    h.div.class('row').attrs({ role: 'group', 'aria-label': 'Text style' }).children(
+      iconToggle(c, {
+        id: 'bold', label: 'Bold', icon: Bold, pressed: weight.mixed ? 'mixed' : isBold(weight.value),
+        message: set([{ property: 'font-weight', value: toggleBold(weight.value, weight.before) }]),
+      }),
+      iconToggle(c, {
+        id: 'italic', label: 'Italic', icon: Italic, pressed: style.mixed ? 'mixed' : isItalic(style.value),
+        message: set([{ property: 'font-style', value: isItalic(style.value) ? 'normal' : 'italic' }]),
+      }),
+      iconToggle(c, {
+        id: 'underline', label: 'Underline', icon: Underline, pressed: decoration.mixed ? 'mixed' : hasLine(decoration.value, 'underline'),
+        message: set([{ property: 'text-decoration-line', value: toggleLine(decoration.value, 'underline') }]),
+      }),
+      iconToggle(c, {
+        id: 'strikethrough', label: 'Strikethrough', icon: Strikethrough, pressed: decoration.mixed ? 'mixed' : hasLine(decoration.value, 'line-through'),
+        message: set([{ property: 'text-decoration-line', value: toggleLine(decoration.value, 'line-through') }]),
+      }),
+    ),
+    h.div.class('row').children(
+      colorInput(c, { id: 'color', label: 'Text color', property: 'color' }),
+      iconChoices(c, {
+        id: 'text-align', label: 'Text alignment', value: align.mixed ? null : normalize(align.value),
+        choices: [
+          { value: 'start', label: 'Align left', icon: AlignLeft },
+          { value: 'center', label: 'Align center', icon: AlignCenter },
+          { value: 'end', label: 'Align right', icon: AlignRight },
+          { value: 'justify', label: 'Justify', icon: AlignJustify },
+        ],
+        choose: value => set([{ property: 'text-align', value }]),
+      }),
+    ),
+  );
+}
+
+/** A one-line view of an encoded value. The full value is in the title and in the recorded change. */
+function summary(h: Ctx['h'], value: unknown) {
+  const text = JSON.stringify(value) ?? 'undefined';
+  return h.code.attr('title', text).children(text.length > 80 ? text.slice(0, 79) + '…' : text);
+}
+
+function detailsSection(c: Ctx) {
+  const { h, model, selected } = c;
+  const { routeId, viewport, source, state } = selected;
+  return h.section.class('group details').attr('aria-label', 'Note and details').children(
+    h.textarea.attrs({ rows: '2', 'aria-label': 'Note', placeholder: 'Note' }).value(model.note)
+      .on('input', ({ value }) => Message.NoteEdited({ note: value })),
+    h.div.class('row').children(
       h.button.attr('type', 'button').disabled(!model.note.trim()).on('click', Message.NoteSaved()).children('Save note'),
       h.button.attr('type', 'button').disabled(model.queueBusy || !model.queue).on('click', Message.RequestChange()).children('Request change'),
       h.button.attr('type', 'button').on('click', Message.ClearedSelection()).children('Clear selection'),
     ),
+    h.details(
+      h.summary('CSS and runtime'),
+      h.dl(
+        editableProperties.filter(property => read(c, property).changed || property in selected.before).map(property => {
+          const { before, value, changed } = read(c, property);
+          return h.div.key(property).class(changed ? 'changed' : '').children(h.dt(h.code(property)), h.dd(changed ? `${before} → ${value}` : before));
+        }),
+        h.div(h.dt('Route'), h.dd(routeId ?? '—')),
+        h.div(h.dt('Viewport'), h.dd(`${viewport.width} × ${viewport.height}`)),
+        h.div(h.dt('Component'), h.dd(source?.component ?? '—', source?.instancePath && h.code(source.instancePath))),
+        h.div(h.dt('Log entry'), h.dd(state ? `#${state.seq}` : '—')),
+        state && h.div(h.dt('Model'), h.dd(summary(h, state.model))),
+        state && h.div(h.dt('Props'), h.dd(summary(h, state.props))),
+      ),
+    ),
+  );
+}
+
+export function inspector(c: Ctx, variantName: string) {
+  return c.h.section.class('inspector').attr('aria-label', 'Inspector').children(
+    targetSection(c, variantName),
+    layoutSection(c),
+    sizeSection(c),
+    spaceSection(c),
+    ...appearanceSections(c),
+    c.selected.textual && textSection(c),
+    detailsSection(c),
   );
 }

@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { sendQueueOperation } from '../../src/workspace/review/queue/client';
 import { queueChangedEvent, type AgentWork, type QueueView } from '../../src/workspace/review/queue/protocol';
 import { expect, test, waitForSettled } from '../support/browser';
+import { paddingTop } from '../support/inspector';
 import { temporaryRepository, type TemporaryRepository } from '../support/temporary-repository';
 
 let repository: TemporaryRepository;
@@ -17,8 +18,8 @@ test.beforeAll(async () => { repository = await temporaryRepository(port); });
 test.afterAll(async () => { await repository?.close(); });
 
 test('Save commits the style and text edits at once; the frames show the drafts until then', async ({ page }) => {
-  const url = (layer: number) => `${repository.url}/review/?variants=field-quest,pocket-atlas,reading-room&width=390&path=/book&inspector=layered&layer=${layer}`;
-  await page.goto(url(1));
+  const url = `${repository.url}/review/?variants=field-quest,pocket-atlas,reading-room&width=390&path=/book`;
+  await page.goto(url);
   const frame = (title: string) => page.frameLocator(`iframe[title="${title} at 390 px"]`);
   const intro = (title: string) => frame(title).locator('.page-heading p.intro').first();
   const color = (title: string) => intro(title).evaluate(node => getComputedStyle(node).color);
@@ -34,9 +35,9 @@ test('Save commits the style and text edits at once; the frames show the drafts 
 
   await select();
   await inspector.getByRole('button', { name: 'All variants' }).click();
-  await inspector.getByRole('textbox', { name: 'Text' }).fill(after);
+  await inspector.getByRole('textbox', { name: 'Text', exact: true }).fill(after);
   await waitForSettled(page);
-  await page.goto(url(6));
+  await page.goto(url);
   await select();
   await inspector.getByLabel('Text color', { exact: true }).fill('#087d2f');
   await waitForSettled(page);
@@ -88,12 +89,12 @@ test('A note goes to an agent: one button shows its state, Watch shows its workt
   await intro('Field Quest').click({ force: true });
   await waitForSettled(page);
   // An open edit: Compare shows it in both panes.
-  await page.getByRole('textbox', { name: 'Padding top', exact: true }).fill('40px');
-  await page.getByLabel('Note').fill(note);
+  await (await paddingTop(page)).fill('40');
+  await page.getByRole('textbox', { name: 'Note' }).fill(note);
   await page.getByRole('button', { name: 'Save note' }).click();
   await waitForSettled(page);
   // The box clears for the next note.
-  await expect(page.getByLabel('Note')).toHaveValue('');
+  await expect(page.getByRole('textbox', { name: 'Note' })).toHaveValue('');
   await expect(page.getByRole('button', { name: 'Save note' })).toBeDisabled();
   const row = page.locator('.changes .row').filter({ hasText: note });
   await row.getByRole('button', { name: 'Send to the agent' }).click();
@@ -179,7 +180,8 @@ test('On the Map, Save reaches the tile, and an agent result waits while a page 
   });
   await page.mouse.click(point.x, point.y);
   await waitForSettled(page);
-  await page.getByRole('combobox', { name: 'Color', exact: true }).fill('var(--quest-coral)');
+  await page.getByRole('combobox', { name: 'Text color from the theme' }).click();
+  await page.getByRole('option', { name: 'quest-coral' }).click();
   await expect.poll(color).toBe('rgb(255, 152, 119)');
   const edits = page.getByRole('group', { name: 'Edits' });
   await edits.getByRole('button', { name: 'Save edits' }).click();
@@ -191,7 +193,7 @@ test('On the Map, Save reaches the tile, and an agent result waits while a page 
   await expect.poll(color, { timeout: 15_000 }).toBe('rgb(255, 152, 119)');
 
   const note = 'Make the heading calmer.';
-  await page.getByLabel('Note').fill(note);
+  await page.getByRole('textbox', { name: 'Note' }).fill(note);
   await page.getByRole('button', { name: 'Save note' }).click();
   const row = page.locator('.changes .row').filter({ hasText: note });
   await row.getByRole('button', { name: 'Send to the agent' }).click();

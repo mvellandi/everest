@@ -8,6 +8,7 @@ import { MemberCard } from '../../src/ui/content';
 import { programActions as actionsFor } from '../../src/club-web/state-actions';
 import { defaultCopy, programTabs } from '../../src/pages/copy';
 import { expect, test, waitForSettled } from '../support/browser';
+import { paddingTop } from '../support/inspector';
 
 const board = '/review/?variants=pocket-atlas,field-quest&width=390';
 // Board tests read page text from its source definitions or from the page, so a reviewer's text edit does not break them.
@@ -104,9 +105,9 @@ test('an inspector edit changes only the selected instance in the selected varia
   await selectCard(page, 'Field Quest');
   await expect(page.getByLabel('Inspector')).toContainText('MemberCard');
   await expect(page.getByLabel('Inspector')).toContainText('/MemberCard[mina-rao]');
-  await expect(page.getByRole('textbox', { name: 'Padding top', exact: true })).toHaveValue(original);
+  await expect(await paddingTop(page)).toHaveValue(String(Number.parseFloat(original)));
 
-  await page.getByRole('textbox', { name: 'Padding top', exact: true }).fill('28px');
+  await (await paddingTop(page)).fill('28');
   await expect.poll(() => style(fieldQuest, mina, 'padding-top')).toBe('28px');
   expect(await style(fieldQuest, mina, 'padding-bottom')).toBe(original);
   expect(await style(fieldQuest, luca, 'padding-top')).toBe(original);
@@ -119,7 +120,7 @@ test('an inspector edit changes only the selected instance in the selected varia
   await page.getByLabel('Show changes in previews').check();
   await expect.poll(() => style(fieldQuest, mina, 'padding-top')).toBe('28px');
 
-  await page.getByRole('button', { name: 'Reset Padding top' }).click();
+  await page.getByRole('button', { name: 'Reset space' }).click();
   await expect.poll(() => style(fieldQuest, mina, 'padding-top')).toBe(original);
   await expect(page.getByRole('group', { name: 'Edits' })).toBeHidden();
 });
@@ -149,7 +150,7 @@ test('a click in another preview adds its matching element to the selection, and
   await expect(atlasCaption).toContainText('additional');
   await expect(page.getByLabel('Inspector')).toContainText('Field Quest and Pocket Atlas');
 
-  await page.getByRole('textbox', { name: 'Padding top', exact: true }).fill('29px');
+  await (await paddingTop(page)).fill('29');
   await expect.poll(() => style(fieldQuest, mina, 'padding-top')).toBe('29px');
   await expect.poll(() => style(pocketAtlas, mina, 'padding-top')).toBe('29px');
   await expect(pocketAtlas.locator(`${mina}[data-review-selected]`)).toHaveAttribute('data-review-selected', 'additional');
@@ -176,8 +177,8 @@ test('a click selects the exact element, and the scope can include every instanc
   await expect(path.getByRole('button', { name: 'a', exact: true })).toHaveAttribute('aria-current', 'true');
   await expect(path.getByRole('button', { name: 'member-card (mina-rao)' })).toBeVisible();
 
-  await page.getByRole('radio', { name: 'The same element in every member-card in Field Quest' }).check();
-  await page.getByRole('textbox', { name: 'Font size', exact: true }).fill('31px');
+  await page.getByRole('button', { name: 'Every member-card' }).click();
+  await page.getByRole('textbox', { name: 'Font size', exact: true }).fill('31');
   const name = (key: string) => `[data-review-key="${key}"] .card-title a`;
   await expect.poll(() => style(fieldQuest, name('mina-rao'), 'font-size')).toBe('31px');
   expect(await style(fieldQuest, name('luca-meyer'), 'font-size')).toBe('31px');
@@ -187,8 +188,8 @@ test('a width-scoped edit applies only to matching preview widths', async ({ pag
   await page.goto(board + '&path=/members');
   const fieldQuest = frame(page, 'Field Quest');
   await selectCard(page, 'Field Quest');
-  await page.getByLabel('Widths').selectOption({ label: 'Desktop (≥ 1025 px)' });
-  await page.getByRole('textbox', { name: 'Padding top', exact: true }).fill('28px');
+  await page.getByRole('group', { name: 'Widths' }).getByRole('button', { name: 'Desktop (≥ 1025 px)' }).click();
+  await (await paddingTop(page)).fill('28');
   await expect(await edits(page, 'Field Quest')).toContainText('Desktop');
   expect(await style(fieldQuest, mina, 'padding-top')).not.toBe('28px');
 });
@@ -196,7 +197,7 @@ test('a width-scoped edit applies only to matching preview widths', async ({ pag
 test('changes accumulate across pages and survive a reload; edits and notes get separate rows', async ({ page }) => {
   await page.goto(board + '&path=/members');
   await selectCard(page, 'Field Quest');
-  await page.getByRole('textbox', { name: 'Padding top', exact: true }).fill('28px');
+  await (await paddingTop(page)).fill('28');
 
   await page.getByRole('button', { name: 'Clear selection' }).click();
   await frame(page, 'Field Quest').getByRole('link', { name: 'Mina Rao' }).click();
@@ -204,8 +205,8 @@ test('changes accumulate across pages and survive a reload; edits and notes get 
   await page.getByRole('button', { name: 'Select element' }).click();
   await frame(page, 'Field Quest').locator('[data-review-id="member-profile"]').click({ position: { x: 4, y: 4 }, force: true });
   await page.getByRole('navigation', { name: 'Element path' }).getByRole('button', { name: 'member-profile (mina-rao)' }).click();
-  await page.getByRole('textbox', { name: 'Gap', exact: true }).fill('3rem');
-  await page.getByLabel('Note').fill('Move the avatar above the name at phone width.');
+  await page.getByRole('textbox', { name: 'Gap', exact: true }).fill('48');
+  await page.getByRole('textbox', { name: 'Note' }).fill('Move the avatar above the name at phone width.');
   await page.getByRole('button', { name: 'Save note' }).click();
   await expect(page.getByRole('region', { name: 'Changes', exact: true }).getByRole('status')).toHaveText('Note saved.');
 
@@ -248,7 +249,7 @@ test('changes accumulate across pages and survive a reload; edits and notes get 
   await (await edits(page, 'Field Quest')).getByRole('button', { name: 'member-card (mina-rao)', exact: true }).click();
   await expect(page).toHaveURL(/path=%2Fmembers&|path=%2Fmembers$/);
   await expect(page.getByRole('navigation', { name: 'Element path' }).getByRole('button', { name: 'member-card (mina-rao)' })).toHaveAttribute('aria-current', 'true');
-  await expect(page.getByRole('textbox', { name: 'Padding top', exact: true })).toHaveValue('28px');
+  await expect(await paddingTop(page)).toHaveValue('28');
 });
 
 test('a preview with a scenario opens the same state in the board and in a fresh tab', async ({ page, context }) => {
@@ -333,8 +334,7 @@ test('the Twitter profile variants can be compared and inspected', async ({ page
 
   await page.getByRole('button', { name: 'Select element' }).click();
   await frame(page, 'Profile').getByRole('heading', { name: 'Big Tech Club', exact: true }).click({ force: true });
-  await expect(page.getByLabel('Inspector')).toContainText('This element only');
-  await page.getByRole('textbox', { name: 'Color', exact: true }).fill('rgb(200, 0, 0)');
+  await page.getByLabel('Text color', { exact: true }).fill('#c80000');
   await expect.poll(() => style(frame(page, 'Profile'), 'h1, h2', 'color')).toBe('rgb(200, 0, 0)');
 });
 
@@ -381,7 +381,7 @@ const status = (page: Page) => page.getByRole('region', { name: 'Changes', exact
 
 /** Saves a note on the selection and returns its row, which waits for Send. */
 async function noteRow(page: Page, label: string, note: string) {
-  await page.getByLabel('Note').fill(note);
+  await page.getByRole('textbox', { name: 'Note' }).fill(note);
   await page.getByRole('button', { name: 'Save note' }).click();
   await waitForSettled(page);
   const row = page.getByRole('group', { name: label }).filter({ hasText: note });
@@ -410,7 +410,7 @@ test('Send gives a note to the agent as its own batch; Withdraw moves it to Hist
   const base = baseURL!;
   await page.goto(board + '&path=/members');
   await selectCard(page, 'Field Quest');
-  await page.getByLabel('Widths').selectOption({ label: 'Phone (≤ 480 px)' });
+  await page.getByRole('group', { name: 'Widths' }).getByRole('button', { name: 'Phone (≤ 480 px)' }).click();
   const note = 'Give the card more room at phone width.';
   const row = await noteRow(page, 'member-card (mina-rao)', note);
   await expect(row.locator('.row-actions .state-button')).toHaveCount(2);
@@ -467,9 +467,9 @@ test('both Field Quest trail links can be selected and sent as one scope', async
   await expect(members).toHaveAttribute('data-review-selected', '');
   await expect(book).not.toHaveAttribute('data-review-selected', '');
 
-  await page.getByRole('radio', { name: 'Every trail-link in Field Quest' }).check();
+  await page.getByRole('button', { name: 'Every trail-link' }).click();
   await waitForSettled(page);
-  await expect(page.getByLabel('Inspector')).toContainText('2 matching elements in this preview');
+  await expect(page.getByLabel('Inspector')).toContainText('2 elements in Field Quest');
   await expect(fieldQuest.locator('[data-review-selected]')).toHaveCount(2);
   await expect(frame(page, 'Pocket Atlas').locator('[data-review-selected]')).toHaveCount(0);
 
@@ -520,8 +520,7 @@ test('each note is its own row, and Send sends only that note', async ({ page, b
 });
 
 test('Base and Hover drafts of one property stay separate edits and reopen in their state', async ({ page }) => {
-  const layered = board + '&inspector=layered&layer=6';
-  await page.goto(layered);
+  await page.goto(board);
   const atlas = frame(page, 'Pocket Atlas');
   const button = atlas.getByRole('link', { name: 'Explore the landscape' });
   const background = () => button.evaluate(node => getComputedStyle(node).backgroundColor);
@@ -595,7 +594,7 @@ test('Base and Hover drafts of one property stay separate edits and reopen in th
 });
 
 test('an element in the Archive tab records its declared state, reopens it, and reports a missing tab', async ({ page }) => {
-  await page.goto(board + '&path=/live&inspector=layered&layer=6');
+  await page.goto(board + '&path=/live');
   const atlas = frame(page, 'Pocket Atlas');
   const tabs = atlas.getByRole('tablist', { name: defaultCopy.liveTabsLabel });
   const inspector = page.getByRole('region', { name: 'Inspector' });
@@ -679,13 +678,13 @@ test('an agent can repeat a declared state step on the plain preview with access
 test('Request change saves the note and sends it at once; value edits stay in Edits', async ({ page, baseURL }) => {
   await page.goto(board + '&path=/members');
   await selectCard(page, 'Field Quest', luca);
-  await page.getByRole('textbox', { name: 'Padding top', exact: true }).fill('31px');
+  await (await paddingTop(page)).fill('31');
   await waitForSettled(page);
   await selectCard(page, 'Field Quest');
-  await page.getByRole('textbox', { name: 'Padding top', exact: true }).fill('33px');
+  await (await paddingTop(page)).fill('33');
   await waitForSettled(page);
   const note = 'Make this card feel lighter.';
-  await page.getByLabel('Note').fill(note);
+  await page.getByRole('textbox', { name: 'Note' }).fill(note);
   await page.getByRole('button', { name: 'Request change' }).click();
   await waitForSettled(page);
   await expect(status(page)).toHaveText('Sent to the agent.');
@@ -700,7 +699,7 @@ test('Request change saves the note and sends it at once; value edits stay in Ed
 });
 
 test('the Text field drafts one change per selected variant, and Changes shows how the source changes', async ({ page }) => {
-  await page.goto(board + '&path=/live&inspector=layered&layer=1');
+  await page.goto(board + '&path=/live');
   const atlas = frame(page, 'Pocket Atlas');
   const quest = frame(page, 'Field Quest');
   const inspector = page.getByRole('region', { name: 'Inspector' });
@@ -715,7 +714,7 @@ test('the Text field drafts one change per selected variant, and Changes shows h
   await details(atlas).click({ force: true });
   await waitForSettled(page);
 
-  const text = inspector.getByRole('textbox', { name: 'Text' });
+  const text = inspector.getByRole('textbox', { name: 'Text', exact: true });
   await expect(text).toHaveValue(source.atlas!);
   await text.fill(draft);
   await waitForSettled(page);
@@ -749,7 +748,7 @@ test('the Text field drafts one change per selected variant, and Changes shows h
 });
 
 test('All variants finds the same text in a variant with another structure, and a shared text saves as one edit', async ({ page }) => {
-  await page.goto('/review/?variants=field-quest,pocket-atlas,reading-room&width=390&path=/book&inspector=layered&layer=1');
+  await page.goto('/review/?variants=field-quest,pocket-atlas,reading-room&width=390&path=/book');
   const quest = frame(page, 'Field Quest');
   const room = frame(page, 'Reading Room');
   const inspector = page.getByRole('region', { name: 'Inspector' });
@@ -765,7 +764,7 @@ test('All variants finds the same text in a variant with another structure, and 
   for (const name of ['Pocket Atlas', 'Reading Room']) await expect(page.locator('figcaption').filter({ hasText: name })).toContainText('selected');
   await expect(room.locator('[data-review-selected]')).toHaveText(intro);
 
-  await inspector.getByRole('textbox', { name: 'Text' }).fill(`${intro} Today.`);
+  await inspector.getByRole('textbox', { name: 'Text', exact: true }).fill(`${intro} Today.`);
   await waitForSettled(page);
   await expect(room.locator('[data-review-selected]')).toHaveText(`${intro} Today.`);
   await edits(page, 'Field Quest');
@@ -779,7 +778,7 @@ test('All variants finds the same text in a variant with another structure, and 
   // One variant only: the shared file would also change the others, so an agent is the default.
   await group.getByRole('button', { name: `Remove text change ${intro}` }).click();
   await inspector.getByRole('button', { name: 'This variant' }).click();
-  await inspector.getByRole('textbox', { name: 'Text' }).fill(`${intro} Now.`);
+  await inspector.getByRole('textbox', { name: 'Text', exact: true }).fill(`${intro} Now.`);
   await waitForSettled(page);
   const row = changes.getByRole('group', { name: `Text ${intro}` }).first();
   await expect(row).toContainText('Needs an agent');
@@ -793,7 +792,7 @@ test('All variants finds the same text in a variant with another structure, and 
 });
 
 test('All variants shows some variants after a click in one other preview, and a second click selects all', async ({ page }) => {
-  await page.goto('/review/?variants=field-quest,pocket-atlas,reading-room&width=390&path=/book&inspector=layered&layer=1');
+  await page.goto('/review/?variants=field-quest,pocket-atlas,reading-room&width=390&path=/book');
   const intro = (variant: string) => frame(page, variant).locator('.page-heading p.intro').first();
   const inspector = page.getByRole('region', { name: 'Inspector' });
   const all = inspector.getByRole('button', { name: /^(All variants|Some variants selected\. Select all variants\.)$/ });
@@ -825,29 +824,8 @@ test('All variants shows some variants after a click in one other preview, and a
   await expect.poll(() => color('color')).toBe('rgb(58, 56, 66)');
 });
 
-test('Field list shows a partial variant selection with an orange outline', async ({ page }) => {
-  await page.goto('/review/?variants=field-quest,pocket-atlas,reading-room&width=390&path=/book&inspector=fields');
-  const intro = (variant: string) => frame(page, variant).locator('.page-heading p.intro').first();
-  await page.getByRole('button', { name: 'Select element' }).click();
-  await intro('Field Quest').click({ force: true });
-  await waitForSettled(page);
-  const all = page.getByRole('region', { name: 'Inspector' }).getByRole('button', { name: /^(All variants|Some variants selected\. Select all variants\.)$/ });
-  const inactiveColor = await all.evaluate(node => getComputedStyle(node).color);
-  await intro('Pocket Atlas').click({ force: true });
-  await waitForSettled(page);
-  await expect(all).toHaveAttribute('aria-pressed', 'mixed');
-  await expect(all).toHaveCSS('border-top-color', 'rgb(228, 87, 46)');
-  await expect(all).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
-  await expect(all).toHaveCSS('color', inactiveColor);
-  await all.hover();
-  await expect(all).toHaveCSS('color', inactiveColor);
-  await all.click();
-  await waitForSettled(page);
-  await expect(all).toHaveAttribute('aria-pressed', 'true');
-});
-
 test('All variants is disabled when no other focused preview has a matching element', async ({ page }) => {
-  await page.goto('/review/?variants=reading-room,field-quest,pocket-atlas&width=390&path=/book&inspector=layered&layer=1');
+  await page.goto('/review/?variants=reading-room,field-quest,pocket-atlas&width=390&path=/book');
   const room = frame(page, 'Reading Room');
   const inspector = page.getByRole('region', { name: 'Inspector' });
   const all = inspector.getByRole('button', { name: 'All variants' });
@@ -868,7 +846,7 @@ test('All variants is disabled when no other focused preview has a matching elem
 });
 
 test('All variants is disabled with one focused variant', async ({ page }) => {
-  await page.goto('/review/?variants=reading-room&width=390&path=/book&inspector=layered&layer=1');
+  await page.goto('/review/?variants=reading-room&width=390&path=/book');
   await page.getByRole('button', { name: 'Select element' }).click();
   await frame(page, 'Reading Room').locator('.rr-book-intro > p').click({ force: true });
   await waitForSettled(page);
@@ -879,7 +857,7 @@ test('variant selection follows a Quint-generated action trace', async ({ page }
   const trace: Array<{ action: string; scope: 'this' | 'some' | 'all'; selected: string[] }> = JSON.parse(
     await readFile('specs/traces/variant-selection.json', 'utf8'),
   );
-  await page.goto('/review/?variants=field-quest,pocket-atlas,reading-room&width=390&path=/book&inspector=layered&layer=1');
+  await page.goto('/review/?variants=field-quest,pocket-atlas,reading-room&width=390&path=/book');
   const intro = (variant: string) => frame(page, variant).locator('.page-heading p.intro').first();
   const inspector = page.getByRole('region', { name: 'Inspector' });
   const all = inspector.getByRole('button', { name: /^(All variants|Some variants selected\. Select all variants\.)$/ });

@@ -1,7 +1,7 @@
 import { type Page } from '@playwright/test';
 import { expect, test, waitForSettled } from '../support/browser';
 
-const board = '/review/?variants=pocket-atlas,field-quest&width=390&inspector=layered';
+const board = '/review/?variants=pocket-atlas,field-quest&width=390';
 
 function frame(page: Page, variant: string) {
   return page.frameLocator(`iframe[title="${variant} at 390 px"]`);
@@ -28,31 +28,8 @@ async function selectMembersTrail(page: Page, part: 'link' | 'heading' = 'link')
 const computed = (page: Page, property: string) =>
   trails(page).evaluateAll((nodes, name) => nodes.map(node => getComputedStyle(node).getPropertyValue(name)), property);
 
-test('layer 0 of the layered inspector is an empty panel', async ({ page }) => {
-  await page.goto(board + '&layer=0');
-  const inspector = page.getByRole('region', { name: 'Inspector' });
-  await expect(inspector).toBeVisible();
-  await selectMembersTrail(page);
-  await expect(inspector).toHaveText('');
-  await expect(page.getByRole('combobox', { name: 'Layer', exact: true })).toHaveValue('0');
-});
-
-test('the layer control adds one section at a time and keeps it in the board URL', async ({ page }) => {
-  await page.goto(board + '&layer=1');
-  await selectMembersTrail(page);
-  const inspector = page.getByRole('region', { name: 'Inspector' });
-  await expect(inspector.getByRole('region', { name: 'Target' })).toBeVisible();
-  await expect(inspector.getByRole('region', { name: 'Layout' })).toHaveCount(0);
-
-  await page.getByRole('combobox', { name: 'Layer', exact: true }).selectOption('2');
-  await waitForSettled(page);
-  await expect(page).toHaveURL(/inspector=layered&layer=2/);
-  await expect(inspector.getByRole('region', { name: 'Layout' })).toBeVisible();
-  await expect(inspector.getByRole('region', { name: 'Size' })).toHaveCount(0);
-});
-
 test('icon controls lay out both Field Quest trail links and show mixed values', async ({ page }) => {
-  await page.goto(board + '&layer=6');
+  await page.goto(board);
   await selectMembersTrail(page);
   const inspector = page.getByRole('region', { name: 'Inspector' });
   const atlasLink = frame(page, 'Pocket Atlas').getByRole('main').getByRole('link', { name: /Find members/ });
@@ -100,7 +77,7 @@ test('icon controls lay out both Field Quest trail links and show mixed values',
 });
 
 test('the Text section appears only for an element with its own text, and icons have tooltips', async ({ page }) => {
-  await page.goto(board + '&layer=6');
+  await page.goto(board);
   await selectMembersTrail(page);
   const inspector = page.getByRole('region', { name: 'Inspector' });
   await expect(inspector.getByRole('region', { name: 'Text' })).toHaveCount(0);
@@ -143,7 +120,7 @@ test('text style buttons set bold, italic, underline, and strikethrough, and a s
   await expect(page.getByRole('group', { name: 'Edits' })).toHaveCount(0);
 });
 
-test('Reset returns each selected variant to its own source value, in both panel designs', async ({ page }) => {
+test('Reset returns each selected variant to its own source value', async ({ page }) => {
   await page.goto(board + '&path=/members');
   // Give the variants different source colors, whatever their stylesheets say today.
   const heading = (variant: string) => frame(page, variant).getByRole('heading', { name: 'Member directory' });
@@ -169,15 +146,6 @@ test('Reset returns each selected variant to its own source value, in both panel
   await waitForSettled(page);
   await expect.poll(colors).toEqual(red);
   await inspector.getByRole('button', { name: 'Reset text' }).click();
-  await waitForSettled(page);
-  await expect.poll(colors).toEqual(source);
-  await expect(page.getByRole('group', { name: 'Edits' })).toHaveCount(0);
-
-  await page.getByLabel('Panel design').selectOption('Field list');
-  await page.getByRole('combobox', { name: 'Color', exact: true }).fill('rgb(255, 0, 0)');
-  await waitForSettled(page);
-  await expect.poll(colors).toEqual(red);
-  await page.getByRole('button', { name: 'Reset Color', exact: true }).click();
   await waitForSettled(page);
   await expect.poll(colors).toEqual(source);
   await expect(page.getByRole('group', { name: 'Edits' })).toHaveCount(0);
@@ -364,9 +332,4 @@ test('a color can come from the theme by name, and only names that every selecte
   await waitForSettled(page);
   await expect.poll(() => color('Pocket Atlas')).toBe('rgb(40, 103, 73)');
   expect(await color('Field Quest')).toBe('rgb(40, 103, 73)');
-
-  // The Field list suggests the same names.
-  await page.getByLabel('Panel design').selectOption('Field list');
-  await expect(page.getByRole('combobox', { name: 'Color', exact: true })).toHaveValue('var(--primary)');
-  await expect(page.locator('#review-options-color option[value="var(--primary)"]')).toHaveCount(1);
 });

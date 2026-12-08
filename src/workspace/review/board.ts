@@ -1,7 +1,7 @@
 import { Command, Component, Head, Mount, Subscription } from 'effect/ui';
 import { BrowserHost, Html, HtmlCommand, HtmlSubscription } from 'effect/ui/html';
 import { Effect, Layer, Queue, Schema, Stream } from 'effect';
-import { Columns2, ExternalLink, Map as MapIcon, Maximize, Monitor, MousePointer2, Play, Smartphone, Tablet, X, ZoomIn, ZoomOut, type IconNode } from 'lucide';
+import { Columns2, ExternalLink, Map as MapIcon, Maximize, Monitor, MousePointer2, Play, Smartphone, SquareMousePointer, Tablet, X, ZoomIn, ZoomOut, type IconNode } from 'lucide';
 import { icon } from '../../ui/icon';
 import { applicationRoot, launchApplication } from '../../ui/mount';
 import { Message } from './board-message';
@@ -18,8 +18,6 @@ import { comparePanes, variantFrames } from './compare-view';
 import { editInput } from './edits';
 import { iconChoices, tip } from './controls/controls';
 import { inspector } from './inspector';
-import { designFor, inspectorDesigns, type InspectorId } from './inspectors';
-import { layeredInspector } from './inspectors/layered/inspector';
 import { neighbor, reveal, zoomAt } from './map/layout';
 import { closedMap, fitted, fittedAll, layouts, scaleOf, tileOf } from './map/map-state';
 import { mapView, tileButton } from './map/map-view';
@@ -50,7 +48,7 @@ const modeChoices = [
 ] as const;
 
 const shareUrl = Command.make('ShareBoardState', { args: locationFields }, location => Effect.sync(() => {
-  const { view, app, variants, width, path, scenario, inspector, layer, preview, camera } = location;
+  const { view, app, variants, width, path, scenario, preview, camera } = location;
   const query = new URLSearchParams({ app, width: String(width) });
   if (view === 'compare') {
     query.set('variants', variants.join(','));
@@ -60,8 +58,6 @@ const shareUrl = Command.make('ShareBoardState', { args: locationFields }, locat
     if (preview) query.set('preview', preview);
     if (camera) query.set('camera', [Math.round(camera.x), Math.round(camera.y), camera.zoom.toFixed(4)].join(','));
   }
-  if (inspector !== 'fields') query.set('inspector', inspector);
-  if (designFor(inspector).layers.length) query.set('layer', String(layer));
   history.replaceState(null, '', '?' + query);
   return Component.noop;
 }));
@@ -215,8 +211,8 @@ const waitingStatuses = new Set(['queued', 'claimed', 'accepting', 'prepared']);
 const waiting = (model: Board) => model.queue?.batches.some(batch => waitingStatuses.has(batch.status)) ?? false;
 
 function updateLocation(model: Board) {
-  const { view, app, variants, width, path, scenario, inspector, layer, map } = model;
-  return shareUrl.make({ view, app, variants, width, path, scenario, inspector, layer, preview: map.open, camera: map.camera });
+  const { view, app, variants, width, path, scenario, map } = model;
+  return shareUrl.make({ view, app, variants, width, path, scenario, preview: map.open, camera: map.camera });
 }
 
 /** Text in the Note box is never lost: when the selection goes away, the note becomes a draft. */
@@ -285,23 +281,6 @@ function newChange(model: Board, target: Selected, change: Partial<Pick<Change, 
     style: null, text: null, note: null,
     ...change,
   };
-}
-
-// Development chrome for the inspector design exercise. It is not part of any inspector design.
-function designSwitch(h: Html.H<Message>, model: Board) {
-  const design = designFor(model.inspector);
-  const lastLayer = (id: InspectorId) => Math.max(designFor(id).layers.length - 1, 0);
-  return h.div.class('design-switch').children(
-    h.label('Panel design', h.select.attr('aria-label', 'Panel design').value(model.inspector).on('change', ({ value }) => {
-      const id = inspectorDesigns.find(entry => entry.id === value)?.id ?? 'fields';
-      return Message.InspectorChanged({ inspector: id, layer: lastLayer(id) });
-    }).children(inspectorDesigns.map(entry => h.option.attr('value', entry.id).children(entry.name)))),
-    design.layers.length > 0 && [
-      h.label('Layer', h.select.attr('aria-label', 'Layer').value(String(model.layer)).on('change', ({ value }) =>
-        Message.InspectorChanged({ inspector: model.inspector, layer: Number(value) }),
-      ).children(design.layers.map((layer, index) => h.option.attrs({ value: String(index), title: layer.question }).children(`${index} · ${layer.name}`)))),
-    ],
-  );
 }
 
 const ReviewBoard = Html.component({
@@ -458,10 +437,6 @@ const ReviewBoard = Html.component({
     PickingToggled: ($) => $.model.view === 'compare' ? $.evolve({ picking: !$.model.picking })
       : openTile($.model)?.id ? played($.model, !$.model.map.play) : $.model,
     PickingEnded: ($) => $.evolve({ picking: false }),
-    InspectorChanged: ($, { inspector, layer }) => {
-      const next = { ...$.model, inspector, layer };
-      return $.set(next).run(updateLocation(next));
-    },
     Frame: ($, { tile, variant, event }) => {
       const model = $.model;
       if (tile !== (openTile(model)?.key ?? null) || !model.variants.includes(variant)) return model;
@@ -825,12 +800,11 @@ const ReviewBoard = Html.component({
           compare ? comparePanes(h, model, compare, h.props.base) : variantFrames(h, model, h.props.base),
         ),
         h.aside.class('panel').attr('aria-label', 'Review panel').children(
-          designSwitch(h, model),
-          model.inspector === 'layered' ? layeredInspector(h, model, variantName)
-            : selected ? inspector(h, model, selected, variantName)
-            : onMap ? h.p(!open ? 'Open a page on the map to edit it.' : open.id === null ? 'The board cannot edit this page.'
-              : map.play ? 'Choose Select elements to edit this page.' : 'Click any element on the page. Use the breadcrumb to select a parent element.')
-            : h.p('Choose ', h.strong('Select element'), ', then click any element in a preview. Use the breadcrumb to select a parent element.'),
+          selected ? inspector({ h, model, selected }, variantName)
+            : open?.id === null ? h.p('The board cannot edit this page.')
+            : h.p.class('placeholder').children(icon(h, SquareMousePointer, {
+              size: 28, label: onMap && !open ? 'Open a page on the map to edit it' : 'Select an element in a preview',
+            })),
           changesView(h, model),
         ),
       ),

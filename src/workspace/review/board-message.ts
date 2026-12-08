@@ -3,7 +3,6 @@ import { Schema } from 'effect';
 import { Space, ViewId, Width } from './board-state';
 import { Change, Scope } from './change-set';
 import { FrameEvent } from './preview-frame';
-import { InspectorId } from './inspectors';
 import { CameraSchema } from './map/gestures';
 import { SizeSchema } from './map/map-state';
 import { QueueView, Reference, RequestRecord, TextOption } from './queue/protocol';
@@ -37,7 +36,6 @@ export const Message = UiSchema.TaggedEnum({
   WentTo: { path: Schema.String },
   PickingToggled: {},
   PickingEnded: {},
-  InspectorChanged: { inspector: InspectorId, layer: Schema.Int },
   /** `tile` is the page's tile on the Map, or null in Compare. */
   Frame: { tile: Schema.NullOr(Schema.String), variant: Schema.String, event: FrameEvent },
   ChoseAncestor: { selector: Schema.String },

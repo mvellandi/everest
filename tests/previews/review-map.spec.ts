@@ -2,6 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { type Locator, type Page } from '@playwright/test';
 import { experiences } from '../../src/workspace/experiences.dev';
 import { expect, test, waitForSettled } from '../support/browser';
+import { paddingTop } from '../support/inspector';
 
 const home = 'Club Web, Field Quest: Home';
 const berlin = 'Club Web, Field Quest: Members in Berlin';
@@ -81,7 +82,7 @@ test('a page opens in place without a reload, and an edit stays visible after it
 
   await selectMina(page, berlin);
   await page.getByRole('navigation', { name: 'Element path' }).getByRole('button', { name: 'member-card (mina-rao)' }).click();
-  await page.getByRole('textbox', { name: 'Padding top', exact: true }).fill('41px');
+  await (await paddingTop(page)).fill('41');
   await expect.poll(() => padding(page, berlin)).toBe('41px');
 
   // Select stays on: the next click selects another element and does not follow the link.
@@ -106,7 +107,7 @@ test('Play uses the page, navigation clears the selection, and the tile shows it
   await openMap(page);
   await open(page, berlin);
   await selectMina(page, berlin);
-  await page.getByLabel('Note').fill('Use a larger name.');
+  await page.getByRole('textbox', { name: 'Note' }).fill('Use a larger name.');
   await tools(page, berlin).getByRole('button', { name: /^Play/ }).click();
   await press(page, pageFrame(page, berlin).getByRole('link', { name: 'Mina Rao' }));
   await expect(page.locator('.board-state')).toContainText('/members/mina-rao');
@@ -138,7 +139,7 @@ test('another tile of the same variant opens with no selection, and keeps the no
   await openMap(page);
   await open(page, berlin);
   await selectMina(page, berlin);
-  await page.getByLabel('Note').fill('Check this card.');
+  await page.getByRole('textbox', { name: 'Note' }).fill('Check this card.');
   await tile(page, noMatches).click();
   await expect(tools(page, noMatches)).toBeVisible();
   await expect(page.getByRole('navigation', { name: 'Element path' })).toHaveCount(0);
@@ -176,7 +177,7 @@ test('a change on a page without a tile opens in Compare', async ({ page }) => {
   await expect(page.locator('.board-state')).toHaveText('/members');
   await tools(page, home).getByRole('button', { name: /^Select elements/ }).click();
   await selectMina(page, home);
-  await page.getByLabel('Note').fill('A note on the directory.');
+  await page.getByRole('textbox', { name: 'Note' }).fill('A note on the directory.');
   await page.getByRole('button', { name: 'Save note' }).click();
   await tools(page, home).getByRole('button', { name: 'Close page' }).click();
   const row = page.locator('.changes .row').filter({ hasText: 'A note on the directory.' });
@@ -201,11 +202,11 @@ test('typing in the inspector stays exact while every page loads again', async (
   await openMap(page);
   await open(page, berlin);
   await selectMina(page, berlin);
-  await page.getByLabel('Note').click();
+  await page.getByRole('textbox', { name: 'Note' }).click();
   await page.locator('.tile iframe').evaluateAll(nodes => nodes.forEach(node => (node as HTMLIFrameElement).contentWindow!.location.reload()));
   const text = 'The quick brown fox jumps over the lazy dog. '.repeat(2).trim();
   await page.keyboard.type(text, { delay: 25 });
-  await expect(page.getByLabel('Note')).toHaveValue(text);
+  await expect(page.getByRole('textbox', { name: 'Note' })).toHaveValue(text);
 });
 
 test('a drag pans without opening a tile, and the wheel pans and zooms, also over an open page', async ({ page }) => {

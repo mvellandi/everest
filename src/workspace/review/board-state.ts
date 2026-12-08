@@ -5,7 +5,6 @@ import { Change, Scope, changeKind, textScope } from './change-set';
 import { Selection } from './preview-frame';
 import { selectorFor } from './selection';
 import { QueueView, Reference, TextOption } from './queue/protocol';
-import { InspectorId, readInspector } from './inspectors';
 import { CameraSchema } from './map/gestures';
 import { MapState } from './map/map-state';
 
@@ -36,7 +35,6 @@ export function readBoard(url: URL) {
     width: widths.find(value => value === width) ?? 390 as const,
     path: query.get('path') || '/',
     scenario: query.get('scenario') || '',
-    ...readInspector(query),
   };
 }
 
@@ -49,8 +47,6 @@ const boardFields = {
   width: Width,
   path: Schema.String,
   scenario: Schema.String,
-  inspector: InspectorId,
-  layer: Schema.Int,
 };
 /** What the URL keeps. `preview` is the open page of the Map. */
 export const locationFields = { ...boardFields, preview: Schema.NullOr(Schema.String), camera: Schema.NullOr(CameraSchema) };
