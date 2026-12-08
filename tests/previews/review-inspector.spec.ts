@@ -183,6 +183,49 @@ test('Reset returns each selected variant to its own source value, in both panel
   await expect(page.getByRole('group', { name: 'Edits' })).toHaveCount(0);
 });
 
+test('padding and margin edit in pairs or on each side, and an empty maximum width removes the limit', async ({ page }) => {
+  await page.goto(board + '&path=/members');
+  const heading = frame(page, 'Field Quest').getByRole('heading', { name: 'Member directory' });
+  const styles = (...names: string[]) => heading.evaluate((node, list) => list.map(name => getComputedStyle(node).getPropertyValue(name)), names);
+  await heading.evaluate(node => {
+    const style = node.ownerDocument.createElement('style');
+    style.textContent = 'main h1 { margin: 10px 0 4px !important; padding: 0 !important; max-width: 300px !important }';
+    node.ownerDocument.head.prepend(style);
+  });
+  await page.getByRole('button', { name: 'Select element' }).click();
+  await heading.click({ force: true });
+  await waitForSettled(page);
+  const inspector = page.getByRole('region', { name: 'Inspector' });
+  const field = (name: string) => inspector.getByRole('textbox', { name, exact: true });
+  const fill = async (name: string, value: string) => {
+    await field(name).fill(value);
+    await waitForSettled(page);
+  };
+
+  await fill('Vertical padding', '6');
+  await expect.poll(() => styles('padding-top', 'padding-bottom', 'padding-left')).toEqual(['6px', '6px', '0px']);
+
+  // A pair with two values shows both.
+  await expect(field('Vertical margin')).toHaveAttribute('placeholder', '10, 4');
+  await inspector.getByRole('button', { name: 'Each side of the margin' }).click();
+  await waitForSettled(page);
+  await expect(field('Vertical margin')).toHaveCount(0);
+  await expect(field('Margin top')).toHaveValue('10');
+  await fill('Margin bottom', '-8');
+  await expect.poll(() => styles('margin-top', 'margin-bottom')).toEqual(['10px', '-8px']);
+
+  await expect(field('Maximum width')).toHaveValue('300');
+  await fill('Maximum width', '');
+  await expect.poll(() => styles('max-width')).toEqual(['none']);
+  await expect(field('Maximum width')).toHaveAttribute('placeholder', 'None');
+
+  await inspector.getByRole('button', { name: 'Reset space' }).click();
+  await inspector.getByRole('button', { name: 'Reset size' }).click();
+  await waitForSettled(page);
+  await expect.poll(() => styles('padding-top', 'margin-bottom', 'max-width')).toEqual(['0px', '4px', '300px']);
+  await expect(page.getByRole('group', { name: 'Edits' })).toHaveCount(0);
+});
+
 test('selection reads the normal state of an element with hover styles', async ({ page }) => {
   await page.goto(board);
   const button = frame(page, 'Pocket Atlas').getByRole('link', { name: 'Explore the landscape' });

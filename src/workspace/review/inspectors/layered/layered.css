@@ -12,6 +12,8 @@
 .layered-inspector .group.unset h3 { color: var(--i-muted); font-weight: 500; }
 .layered-inspector .row { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
 .layered-inspector .row.align { align-items: start; flex-wrap: nowrap; }
+.layered-inspector .row.space { align-items: start; flex-wrap: nowrap; }
+.layered-inspector .row.space > .row { width: 11.6rem; }
 .layered-inspector .stack { display: grid; gap: .35rem; min-width: 0; }
 
 /* Icon controls */

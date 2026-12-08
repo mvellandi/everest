@@ -28,7 +28,9 @@ export const propertyGroups: { name: string; properties: EditableProperty[] }[] 
       { name: 'padding-bottom', label: 'Padding bottom' },
       { name: 'padding-left', label: 'Padding left' },
       { name: 'margin-top', label: 'Margin top' },
+      { name: 'margin-right', label: 'Margin right' },
       { name: 'margin-bottom', label: 'Margin bottom' },
+      { name: 'margin-left', label: 'Margin left' },
     ],
   },
   {

@@ -3,9 +3,11 @@
 // from ../../controls/controls.ts and show only the sections that apply to the selected element.
 import { Html } from 'effect/ui/html';
 import {
-  AlignCenter, AlignJustify, AlignLeft, AlignRight, ALargeSmall, ArrowDown, ArrowRight, ArrowUpDown,
-  BetweenHorizontalStart, BetweenVerticalStart, Bold, Boxes, Droplet, FoldHorizontal, FoldVertical, Italic, LayoutGrid,
-  LetterText, Maximize, Monitor, MousePointer2, MousePointer2Off, MousePointerClick, MoveHorizontal, ScanLine, PanelLeftRightDashed, PanelTopBottomDashed, Ruler, Smartphone, Square,
+  AlignCenter, AlignHorizontalSpaceAround, AlignJustify, AlignLeft, AlignRight, AlignVerticalSpaceAround, ALargeSmall,
+  ArrowDown, ArrowDownToLine, ArrowLeftToLine, ArrowRight, ArrowRightToLine, ArrowUpDown, ArrowUpToLine,
+  BetweenHorizontalStart, BetweenVerticalStart, Bold, Boxes, ChevronsRightLeft, Droplet, FoldHorizontal, FoldVertical, Italic, LayoutGrid,
+  LetterText, Maximize, Monitor, MousePointer2, MousePointer2Off, MousePointerClick, MoveHorizontal, ScanLine, PanelBottomDashed, PanelLeftDashed,
+  PanelLeftRightDashed, PanelRightDashed, PanelTopBottomDashed, PanelTopDashed, Ruler, Scan, Smartphone, Square,
   SquareDashed, SquareMousePointer, SquareRoundCorner, Strikethrough, Tablet, Underline, UnfoldHorizontal, UnfoldVertical, Weight, WrapText, AlignHorizontalSpaceBetween,
 } from 'lucide';
 import { icon } from '../../../../ui/icon';
@@ -93,7 +95,7 @@ function layoutLayer(c: Ctx) {
   const gap = read(c, 'gap');
   const wrap = read(c, 'flex-wrap');
   return h.section.class('group').attr('aria-label', 'Layout').children(
-    h.header(h.h3('Layout'), resetAction(c, ['display', 'flex-direction', 'flex-wrap', 'align-items', 'justify-content', 'justify-items', 'gap', 'padding-top', 'padding-right', 'padding-bottom', 'padding-left'], 'layout')),
+    h.header(h.h3('Layout'), resetAction(c, ['display', 'flex-direction', 'flex-wrap', 'align-items', 'justify-content', 'justify-items', 'gap'], 'layout')),
     h.div.class('row').children(
       iconChoices(c, {
         id: 'flow', label: 'Flow', value: display.mixed || direction.mixed ? null : flow,
@@ -107,7 +109,7 @@ function layoutLayer(c: Ctx) {
       }),
       iconToggle(c, {
         id: 'wrap', label: 'Wrap', icon: WrapText, pressed: wrap.value === 'wrap', disabled: flow !== 'horizontal' && flow !== 'vertical',
-        styles: [{ property: 'flex-wrap', value: wrap.value === 'wrap' ? 'nowrap' : 'wrap' }],
+        message: set([{ property: 'flex-wrap', value: wrap.value === 'wrap' ? 'nowrap' : 'wrap' }]),
       }),
     ),
     h.div.class('row align').children(
@@ -124,32 +126,66 @@ function layoutLayer(c: Ctx) {
           }),
           distribute && iconToggle(c, {
             id: 'space-between', label: 'Space between', icon: AlignHorizontalSpaceBetween, pressed: spaced,
-            styles: [{ property: distribute, value: spaced ? 'start' : 'space-between' }],
+            message: set([{ property: distribute, value: spaced ? 'start' : 'space-between' }]),
           }),
         ),
-        paddingInputs(c),
       ),
     ),
   );
 }
 
-function paddingInputs(c: Ctx) {
+const spaces = {
+  padding: {
+    name: 'padding', min: 0, vertical: PanelTopBottomDashed, horizontal: PanelLeftRightDashed,
+    top: PanelTopDashed, bottom: PanelBottomDashed, left: PanelLeftDashed, right: PanelRightDashed,
+  },
+  margin: {
+    name: 'margin', min: undefined, vertical: AlignVerticalSpaceAround, horizontal: AlignHorizontalSpaceAround,
+    top: ArrowUpToLine, bottom: ArrowDownToLine, left: ArrowLeftToLine, right: ArrowRightToLine,
+  },
+} as const;
+const sideNames = ['top', 'bottom', 'left', 'right'] as const;
+
+/** One field for each pair of opposite sides, or one for each side. A pair with two values shows both, as `16, 0`. */
+function spaceInputs(c: Ctx, space: 'padding' | 'margin') {
+  const { h, model } = c;
+  const { name, min, ...icons } = spaces[space];
+  const title = space === 'padding' ? 'Padding' : 'Margin';
+  const expanded = model.sides.includes(space);
+  const field = (id: 'vertical' | 'horizontal' | typeof sideNames[number], sides: typeof sideNames[number][]) => {
+    const values = sides.map(side => read(c, `${space}-${side}`));
+    const numbers = values.map(value => pixels(value.value) ?? 0);
+    const mixed = values.some(value => value.mixed);
+    const uneven = numbers.some(number => number !== numbers[0]);
+    const pair = id === 'vertical' || id === 'horizontal';
+    return numberInput(c, {
+      id: `${space}-${id}`, label: pair ? `${id === 'vertical' ? 'Vertical' : 'Horizontal'} ${name}` : `${title} ${id}`, icon: icons[id],
+      value: numbers[0], mixed: mixed || uneven, placeholder: !mixed && uneven ? numbers.map(number => Math.round(number * 10) / 10).join(', ') : undefined,
+      min, unit: 'px', styles: value => sides.map(side => ({ property: `${space}-${side}`, value: px(value) })),
+    });
+  };
+  return h.div.class('row space').children(
+    h.div.class('row').children(expanded
+      ? sideNames.map(side => field(side, [side]))
+      : [field('vertical', ['top', 'bottom']), field('horizontal', ['left', 'right'])]),
+    iconToggle(c, { id: `${space}-sides`, label: `Each side of the ${name}`, icon: Scan, pressed: expanded, message: Message.SidesToggled({ space }) }),
+  );
+}
+
+function spaceLayer(c: Ctx) {
   const { h } = c;
-  const side = (property: string) => read(c, property);
-  const top = side('padding-top'), bottom = side('padding-bottom'), left = side('padding-left'), right = side('padding-right');
-  const pair = (id: string, label: string, iconNode: typeof PanelTopBottomDashed, a: ReturnType<typeof side>, b: ReturnType<typeof side>, properties: string[]) => numberInput(c, {
-    id, label, icon: iconNode, value: pixels(a.value) ?? 0, mixed: a.mixed || b.mixed || a.value !== b.value, min: 0, unit: 'px',
-    styles: value => properties.map(property => ({ property, value: px(value) })),
-  });
-  return h.div.class('row').children(
-    pair('padding-y', 'Vertical padding', PanelTopBottomDashed, top, bottom, ['padding-top', 'padding-bottom']),
-    pair('padding-x', 'Horizontal padding', PanelLeftRightDashed, left, right, ['padding-left', 'padding-right']),
+  const properties = (['padding', 'margin'] as const).flatMap(space => sideNames.map(side => `${space}-${side}`));
+  return h.section.class('group').attr('aria-label', 'Space').children(
+    h.header(h.h3('Space'), resetAction(c, properties, 'space')),
+    spaceInputs(c, 'padding'),
+    spaceInputs(c, 'margin'),
   );
 }
 
 function sizeLayer(c: Ctx) {
   const { h, selected } = c;
   const grow = read(c, 'flex-grow');
+  const maxWidth = read(c, 'max-width');
   const axisRow = (axis: 'width' | 'height') => {
     const value = read(c, axis);
     const mode = sizeModeOf(value.value, grow.value, axis, selected.parent);
@@ -170,10 +206,15 @@ function sizeLayer(c: Ctx) {
         ],
         choose: next => set(sizeStyles(axis, next as SizeMode, current, selected.parent)),
       }),
+      horizontal && numberInput(c, {
+        id: 'max-width', label: 'Maximum width', icon: ChevronsRightLeft, value: maxWidth.value.endsWith('px') ? pixels(maxWidth.value) : null,
+        mixed: maxWidth.mixed, placeholder: maxWidth.mixed ? undefined : maxWidth.value === 'none' ? 'None' : maxWidth.value, min: 0, unit: 'px',
+        styles: value => [{ property: 'max-width', value: px(value) }], clear: [{ property: 'max-width', value: 'none' }],
+      }),
     );
   };
   return h.section.class('group').attr('aria-label', 'Size').children(
-    h.header(h.h3('Size'), resetAction(c, ['width', 'height', 'flex-grow'], 'size')),
+    h.header(h.h3('Size'), resetAction(c, ['width', 'max-width', 'height', 'flex-grow'], 'size')),
     axisRow('width'),
     axisRow('height'),
   );
@@ -290,19 +331,19 @@ function textLayer(c: Ctx) {
     h.div.class('row').attrs({ role: 'group', 'aria-label': 'Text style' }).children(
       iconToggle(c, {
         id: 'bold', label: 'Bold', icon: Bold, pressed: weight.mixed ? 'mixed' : isBold(weight.value),
-        styles: [{ property: 'font-weight', value: toggleBold(weight.value, weight.before) }],
+        message: set([{ property: 'font-weight', value: toggleBold(weight.value, weight.before) }]),
       }),
       iconToggle(c, {
         id: 'italic', label: 'Italic', icon: Italic, pressed: style.mixed ? 'mixed' : isItalic(style.value),
-        styles: [{ property: 'font-style', value: isItalic(style.value) ? 'normal' : 'italic' }],
+        message: set([{ property: 'font-style', value: isItalic(style.value) ? 'normal' : 'italic' }]),
       }),
       iconToggle(c, {
         id: 'underline', label: 'Underline', icon: Underline, pressed: decoration.mixed ? 'mixed' : hasLine(decoration.value, 'underline'),
-        styles: [{ property: 'text-decoration-line', value: toggleLine(decoration.value, 'underline') }],
+        message: set([{ property: 'text-decoration-line', value: toggleLine(decoration.value, 'underline') }]),
       }),
       iconToggle(c, {
         id: 'strikethrough', label: 'Strikethrough', icon: Strikethrough, pressed: decoration.mixed ? 'mixed' : hasLine(decoration.value, 'line-through'),
-        styles: [{ property: 'text-decoration-line', value: toggleLine(decoration.value, 'line-through') }],
+        message: set([{ property: 'text-decoration-line', value: toggleLine(decoration.value, 'line-through') }]),
       }),
     ),
     h.div.class('row').children(
@@ -323,7 +364,8 @@ function textLayer(c: Ctx) {
 
 const detailProperties = [
   'display', 'flex-direction', 'flex-wrap', 'align-items', 'justify-content', 'justify-items', 'gap',
-  'padding-top', 'padding-right', 'padding-bottom', 'padding-left', 'width', 'height', 'flex-grow',
+  'padding-top', 'padding-right', 'padding-bottom', 'padding-left', 'margin-top', 'margin-right', 'margin-bottom', 'margin-left',
+  'width', 'max-width', 'height', 'flex-grow',
   'opacity', 'border-radius', 'background-color', 'border-style', 'border-width', 'border-color',
   'font-size', 'font-weight', 'font-style', 'text-decoration-line', 'line-height', 'letter-spacing', 'color', 'text-align',
   'outline-style', 'outline-width', 'outline-color', 'outline-offset',
@@ -366,6 +408,7 @@ export function layeredInspector(h: Html.H<Message>, model: Board, variantName: 
         targetLayer(c, variantName),
         layer >= 2 && layoutLayer(c),
         layer >= 3 && sizeLayer(c),
+        layer >= 3 && spaceLayer(c),
         ...(layer >= 4 ? appearanceLayer(c) : []),
         layer >= 5 && c.selected.textual && textLayer(c),
         layer >= 6 && detailsLayer(c),

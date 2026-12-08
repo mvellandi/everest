@@ -1,6 +1,6 @@
 import { UiSchema } from 'effect/ui';
 import { Schema } from 'effect';
-import { ViewId, Width } from './board-state';
+import { Space, ViewId, Width } from './board-state';
 import { Change, Scope } from './change-set';
 import { FrameEvent } from './preview-frame';
 import { InspectorId } from './inspectors';
@@ -47,6 +47,8 @@ export const Message = UiSchema.TaggedEnum({
   /** Returns each selected variant to its own source value. */
   StylesReset: { properties: Schema.Array(Schema.String) },
   StylesChanged: { styles: Schema.Array(Schema.Struct({ property: Schema.String, value: Schema.String })) },
+  /** Shows or hides the four sides of a space in the inspector. */
+  SidesToggled: { space: Space },
   HintOpened: { id: Schema.String },
   HintClosed: { id: Schema.String },
   NoteEdited: { note: Schema.String },

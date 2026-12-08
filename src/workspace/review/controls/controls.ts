@@ -78,12 +78,12 @@ export function iconChoices(c: ControlCtx, options: {
   });
 }
 
-/** A single icon toggle, such as wrap or bold. Its `styles` are the values after a click. */
-export function iconToggle(c: Ctx, options: { id: string; label: string; icon: IconNode; pressed: boolean | 'mixed'; styles: Style[]; disabled?: boolean }) {
+/** A single icon toggle, such as wrap or bold. `message` is sent on a click. */
+export function iconToggle(c: Ctx, options: { id: string; label: string; icon: IconNode; pressed: boolean | 'mixed'; message: Message; disabled?: boolean }) {
   const { h } = c;
   return tip(c, options.id, options.label, tooltip => tooltip.trigger(h.button.class('icon-button').attrs({
     type: 'button', 'aria-label': options.label, 'aria-pressed': options.pressed === 'mixed' ? 'mixed' : options.pressed ? 'true' : 'false',
-  }).disabled(Boolean(options.disabled))).on('click', set(options.styles)).children(icon(h, options.icon, { size: 16 })));
+  }).disabled(Boolean(options.disabled))).on('click', options.message).children(icon(h, options.icon, { size: 16 })));
 }
 
 /** An icon button that sends a message, such as add or remove a section. */
@@ -129,10 +129,14 @@ export function alignmentMatrix(c: Ctx, options: {
   });
 }
 
-/** A number with an icon that drags the value, stepper keys, and a unit. Mixed shows an empty field. */
+/**
+ * A number with an icon that drags the value, stepper keys, and a unit. Mixed shows an empty field. `placeholder`
+ * shows a value that is not one number, such as `None`. `clear` is the result of an emptied field; without it, the value stays.
+ */
 export function numberInput(c: Ctx, options: {
   id: string; label: string; icon: IconNode; value: number | null; mixed?: boolean; unit?: string;
-  min?: number; max?: number; step?: number; styles: (value: number) => Style[]; disabled?: boolean;
+  min?: number | undefined; max?: number; step?: number; styles: (value: number) => Style[]; disabled?: boolean;
+  placeholder?: string | undefined; clear?: Style[];
 }) {
   const { h } = c;
   const field = `inspect-${options.id}`;
@@ -144,15 +148,15 @@ export function numberInput(c: Ctx, options: {
       format: { maximumFractionDigits: 2, useGrouping: false },
     },
     onEmit: {
-      Updated: ({ value }) => value === null ? undefined : set(options.styles(value)),
+      Updated: ({ value }) => value !== null ? set(options.styles(value)) : options.clear && set(options.clear),
       Committed: () => undefined,
     },
     view: number => number.root(h.div.class('number')).children(
       // The scrub area is a span, which a Tooltip cannot use as its trigger. It shows the name with `title`.
       number.scrubArea({ element: h.span.class('scrub').attrs({ title: options.label, 'aria-hidden': 'true' }) })
         .children(icon(h, options.icon, { size: 14 }), number.scrubAreaCursor(h.span.class('scrub-cursor'))?.children(icon(h, options.icon, { size: 14 }))),
-      number.input(h.input.id(field).attrs({ 'aria-label': options.label, placeholder: options.mixed ? 'Mixed' : '' })),
-      options.unit && h.span.class('unit').children(options.unit),
+      number.input(h.input.id(field).attrs({ 'aria-label': options.label, placeholder: options.placeholder ?? (options.mixed ? 'Mixed' : '') })),
+      options.unit && !options.mixed && options.value !== null && h.span.class('unit').children(options.unit),
     ),
   });
 }

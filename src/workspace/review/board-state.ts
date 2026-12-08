@@ -40,6 +40,7 @@ export function readBoard(url: URL) {
   };
 }
 
+export const Space = Schema.Literals(['padding', 'margin']);
 export const ViewId = Schema.Literals(['map', 'compare']);
 const boardFields = {
   view: ViewId,
@@ -109,6 +110,8 @@ export const Board = Schema.Struct({
   columnWidth: Schema.Finite,
   request: Schema.NullOr(SelectionRequest),
   requestToken: Schema.Int,
+  /** The spaces whose four sides the inspector shows, each with its own field. */
+  sides: Schema.Array(Space),
   /** The open tooltip of an icon-only control. */
   hint: Schema.NullOr(Schema.String),
 });

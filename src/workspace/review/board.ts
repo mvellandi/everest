@@ -321,7 +321,7 @@ const ReviewBoard = Html.component({
       ...location, map: { ...closedMap, camera },
       lead: null, lastShared: $.props.initial.path, missing: [], picking: false, selected: null, linked: [],
       scope: defaultScope, linkAll: false, linkToken: 0, unlinkable: [], textPlans: {}, changes: $.props.changes, showChanges: true, note: '', status: '',
-      columnWidth: 0, request: null, requestToken: 0, hint: null, queue: null, queueBusy: true, saving: false, finished: [], accepting: [],
+      columnWidth: 0, request: null, requestToken: 0, sides: [], hint: null, queue: null, queueBusy: true, saving: false, finished: [], accepting: [],
       compare: null, viewedCommit: $.props.openedCommit,
     };
     const opened = preview && start.view === 'map' ? openPage(start, preview) : start;
@@ -555,6 +555,9 @@ const ReviewBoard = Html.component({
       }),
       request: false,
     })),
+    SidesToggled: ($, { space }) => $.evolve({
+      sides: $.model.sides.includes(space) ? $.model.sides.filter(entry => entry !== space) : [...$.model.sides, space],
+    }),
     HintOpened: ($, { id }) => $.evolve({ hint: id }),
     HintClosed: ($, { id }) => $.model.hint === id ? $.evolve({ hint: null }) : $.model,
     NoteEdited: ($, { note }) => $.evolve({ note }),
