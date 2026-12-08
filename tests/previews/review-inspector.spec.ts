@@ -120,17 +120,17 @@ test('text style buttons set bold, italic, underline, and strikethrough, and a s
   await expect(page.getByRole('group', { name: 'Edits' })).toHaveCount(0);
 });
 
-test('Reset returns each selected variant to its own source value', async ({ page }) => {
+test('the inspector shows Mixed when the selected variants differ, and Reset returns each to its own source value', async ({ page }) => {
   await page.goto(board + '&path=/members');
   // Give the variants different source colors, whatever their stylesheets say today.
   const heading = (variant: string) => frame(page, variant).getByRole('heading', { name: 'Member directory' });
   const colors = () => Promise.all(['Pocket Atlas', 'Field Quest'].map(variant => heading(variant).evaluate(node => getComputedStyle(node).color)));
-  for (const [variant, color] of [['Pocket Atlas', 'rgb(1, 2, 3)'], ['Field Quest', 'rgb(4, 5, 6)']]) {
+  for (const [variant, color, weight] of [['Pocket Atlas', 'rgb(1, 2, 3)', '400'], ['Field Quest', 'rgb(4, 5, 6)', '700']]) {
     await heading(variant).evaluate((node, value) => {
       const style = node.ownerDocument.createElement('style');
-      style.textContent = `main h1 { color: ${value} !important }`;
+      style.textContent = `main h1 { ${value} }`;
       node.ownerDocument.head.prepend(style);
-    }, color);
+    }, `color: ${color} !important; font-weight: ${weight} !important`);
   }
   const source = ['rgb(1, 2, 3)', 'rgb(4, 5, 6)'];
   await expect.poll(colors).toEqual(source);
@@ -141,10 +141,21 @@ test('Reset returns each selected variant to its own source value', async ({ pag
   await inspector.getByRole('button', { name: 'All variants' }).click();
   await waitForSettled(page);
 
+  const text = inspector.getByRole('region', { name: 'Text', exact: true });
+  const bold = text.getByRole('button', { name: 'Bold' });
+  await expect(text.locator('.color code')).toHaveText('Mixed');
+  await expect(text.getByRole('textbox', { name: 'Font weight' })).toHaveAttribute('placeholder', 'Mixed');
+  await expect(bold).toHaveAttribute('aria-pressed', 'mixed');
+  // A click on a mixed style turns it on for every variant.
+  await bold.click();
+  await waitForSettled(page);
+  await expect(bold).toHaveAttribute('aria-pressed', 'true');
+
   const red = ['rgb(255, 0, 0)', 'rgb(255, 0, 0)'];
   await inspector.getByLabel('Text color', { exact: true }).fill('#ff0000');
   await waitForSettled(page);
   await expect.poll(colors).toEqual(red);
+  await expect(text.locator('.color code')).toHaveText('#ff0000');
   await inspector.getByRole('button', { name: 'Reset text' }).click();
   await waitForSettled(page);
   await expect.poll(colors).toEqual(source);

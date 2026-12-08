@@ -6,7 +6,7 @@ import {
   BetweenHorizontalStart, BetweenVerticalStart, Bold, Boxes, ChevronsRightLeft, Droplet, FoldHorizontal, FoldVertical, Italic, LayoutGrid,
   LetterText, Maximize, Monitor, MousePointer2, MousePointer2Off, MousePointerClick, MoveHorizontal, ScanLine, PanelBottomDashed, PanelLeftDashed,
   PanelLeftRightDashed, PanelRightDashed, PanelTopBottomDashed, PanelTopDashed, Ruler, Scan, Smartphone, Square,
-  SquareDashed, SquareRoundCorner, Strikethrough, Tablet, Underline, UnfoldHorizontal, UnfoldVertical, Weight, WrapText,
+  SquareDashed, SquareRoundCorner, Strikethrough, Tablet, Underline, UnfoldHorizontal, UnfoldVertical, Weight, WrapText, type IconNode,
 } from 'lucide';
 import { icon } from '../../ui/icon';
 import { interactionsOf } from './board-state';
@@ -21,8 +21,8 @@ import {
   type Ctx,
 } from './controls/controls';
 import {
-  alignmentOf, alignmentStyles, distributeProperty, flowOf, flowStyles, hasLine, isBold, isItalic, normalize, pixels, px,
-  sizeModeOf, sizeStyles, toggleBold, toggleLine, transparent, type Flow, type SizeMode,
+  alignmentOf, alignmentStyles, distributeProperty, flowOf, flowStyles, boldWeight, hasLine, isBold, isItalic, normalize, pixels, px,
+  sizeModeOf, setLine, sizeStyles, transparent, type Flow, type SizeMode,
 } from './controls/css';
 import './inspector.css';
 
@@ -88,7 +88,9 @@ function layoutSection(c: Ctx) {
   const display = read(c, 'display');
   const direction = read(c, 'flex-direction');
   const flow = flowOf(display.value, direction.value);
-  const values = Object.fromEntries(['align-items', 'justify-content', 'justify-items'].map(property => [property, read(c, property).value]));
+  const alignment = ['align-items', 'justify-content', 'justify-items'].map(property => ({ property, ...read(c, property) }));
+  const values = Object.fromEntries(alignment.map(({ property, value }) => [property, value]));
+  const flowMixed = display.mixed || direction.mixed;
   const distribute = distributeProperty(flow);
   const spaced = distribute ? normalize(values[distribute]) === 'space-between' : false;
   const gap = read(c, 'gap');
@@ -97,7 +99,7 @@ function layoutSection(c: Ctx) {
     h.header(h.h3('Layout'), resetAction(c, ['display', 'flex-direction', 'flex-wrap', 'align-items', 'justify-content', 'justify-items', 'gap'], 'layout')),
     h.div.class('row').children(
       iconChoices(c, {
-        id: 'flow', label: 'Flow', value: display.mixed || direction.mixed ? null : flow,
+        id: 'flow', label: 'Flow', value: flowMixed ? null : flow,
         choices: [
           { value: 'block', label: 'No layout', icon: SquareDashed },
           { value: 'vertical', label: 'Vertical', icon: ArrowDown },
@@ -107,13 +109,13 @@ function layoutSection(c: Ctx) {
         choose: value => set(flowStyles(value as Flow)),
       }),
       iconToggle(c, {
-        id: 'wrap', label: 'Wrap', icon: WrapText, pressed: wrap.value === 'wrap', disabled: flow !== 'horizontal' && flow !== 'vertical',
+        id: 'wrap', label: 'Wrap', icon: WrapText, pressed: wrap.mixed ? 'mixed' : wrap.value === 'wrap', disabled: flow !== 'horizontal' && flow !== 'vertical',
         message: set([{ property: 'flex-wrap', value: wrap.value === 'wrap' ? 'nowrap' : 'wrap' }]),
       }),
     ),
     h.div.class('row align').children(
       alignmentMatrix(c, {
-        value: alignmentOf(flow, values), disabled: flow === 'block',
+        value: flowMixed || alignment.some(({ mixed }) => mixed) ? null : alignmentOf(flow, values), disabled: flow === 'block',
         styles: (x, y) => alignmentStyles(flow, x, y),
       }),
       h.div.class('stack').children(
@@ -124,7 +126,8 @@ function layoutSection(c: Ctx) {
             styles: value => [{ property: 'gap', value: px(value) }],
           }),
           distribute && iconToggle(c, {
-            id: 'space-between', label: 'Space between', icon: AlignHorizontalSpaceBetween, pressed: spaced,
+            id: 'space-between', label: 'Space between', icon: AlignHorizontalSpaceBetween,
+            pressed: alignment.some(({ property, mixed }) => property === distribute && mixed) ? 'mixed' : spaced,
             message: set([{ property: distribute, value: spaced ? 'start' : 'space-between' }]),
           }),
         ),
@@ -295,6 +298,18 @@ function outlineSection(c: Ctx) {
   });
 }
 
+/** A text style button. With mixed values, a click turns the style on, or off when every variant's own element has it. */
+function styleToggle(c: Ctx, { values, instancesMixed }: ReturnType<typeof read>, options: {
+  id: string; label: string; icon: IconNode; property: string; has: (value: string) => boolean; with: (on: boolean) => string;
+}) {
+  const { id, label, icon, property, has } = options;
+  const on = values.every(has);
+  return iconToggle(c, {
+    id, label, icon, pressed: instancesMixed || (!on && values.some(has)) ? 'mixed' : on,
+    message: set([{ property, value: options.with(!on) }]),
+  });
+}
+
 function textSection(c: Ctx) {
   const { h } = c;
   const size = read(c, 'font-size');
@@ -328,22 +343,12 @@ function textSection(c: Ctx) {
       }),
     ),
     h.div.class('row').attrs({ role: 'group', 'aria-label': 'Text style' }).children(
-      iconToggle(c, {
-        id: 'bold', label: 'Bold', icon: Bold, pressed: weight.mixed ? 'mixed' : isBold(weight.value),
-        message: set([{ property: 'font-weight', value: toggleBold(weight.value, weight.before) }]),
-      }),
-      iconToggle(c, {
-        id: 'italic', label: 'Italic', icon: Italic, pressed: style.mixed ? 'mixed' : isItalic(style.value),
-        message: set([{ property: 'font-style', value: isItalic(style.value) ? 'normal' : 'italic' }]),
-      }),
-      iconToggle(c, {
-        id: 'underline', label: 'Underline', icon: Underline, pressed: decoration.mixed ? 'mixed' : hasLine(decoration.value, 'underline'),
-        message: set([{ property: 'text-decoration-line', value: toggleLine(decoration.value, 'underline') }]),
-      }),
-      iconToggle(c, {
-        id: 'strikethrough', label: 'Strikethrough', icon: Strikethrough, pressed: decoration.mixed ? 'mixed' : hasLine(decoration.value, 'line-through'),
-        message: set([{ property: 'text-decoration-line', value: toggleLine(decoration.value, 'line-through') }]),
-      }),
+      styleToggle(c, weight, { id: 'bold', label: 'Bold', icon: Bold, property: 'font-weight', has: isBold, with: on => boldWeight(on, weight.before) }),
+      styleToggle(c, style, { id: 'italic', label: 'Italic', icon: Italic, property: 'font-style', has: isItalic, with: on => on ? 'italic' : 'normal' }),
+      ...([['underline', 'Underline', Underline], ['line-through', 'Strikethrough', Strikethrough]] as const).map(([line, label, icon]) =>
+        styleToggle(c, decoration, {
+          id: line, label, icon, property: 'text-decoration-line', has: value => hasLine(value, line), with: on => setLine(decoration.value, line, on),
+        })),
     ),
     h.div.class('row').children(
       colorInput(c, { id: 'color', label: 'Text color', property: 'color' }),

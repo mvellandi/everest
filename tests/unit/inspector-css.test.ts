@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  alignmentOf, alignmentStyles, colorOf, flowOf, flowStyles, pixels, sizeModeOf, sizeStyles, toggleBold, toggleLine, transparent,
+  alignmentOf, alignmentStyles, boldWeight, colorOf, flowOf, flowStyles, pixels, setLine, sizeModeOf, sizeStyles, transparent,
 } from '../../src/workspace/review/controls/css';
 
 describe('inspector CSS mapping', () => {
@@ -43,15 +43,15 @@ describe('inspector CSS mapping', () => {
     expect(sizeModeOf('120px', '0', 'width', row)).toBe('fixed');
   });
 
-  it('toggles bold against the source weight, and one decoration line at a time', () => {
-    expect(toggleBold('400', '400')).toBe('700');
-    expect(toggleBold('700', '500')).toBe('500');
-    expect(toggleBold('800', '800')).toBe('400');
-    expect(toggleBold('400', '800')).toBe('800');
-    expect(toggleLine('none', 'underline')).toBe('underline');
-    expect(toggleLine('line-through', 'underline')).toBe('underline line-through');
-    expect(toggleLine('underline overline', 'underline')).toBe('overline');
-    expect(toggleLine('underline', 'underline')).toBe('none');
+  it('keeps a source weight that fits, and sets one decoration line at a time', () => {
+    expect(boldWeight(true, '400')).toBe('700');
+    expect(boldWeight(false, '500')).toBe('500');
+    expect(boldWeight(false, '800')).toBe('400');
+    expect(boldWeight(true, '800')).toBe('800');
+    expect(setLine('none', 'underline', true)).toBe('underline');
+    expect(setLine('line-through', 'underline', true)).toBe('underline line-through');
+    expect(setLine('underline overline', 'underline', false)).toBe('overline');
+    expect(setLine('underline', 'underline', false)).toBe('none');
   });
 
   it('reads computed colors and lengths', () => {

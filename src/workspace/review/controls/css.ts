@@ -101,15 +101,12 @@ export const isItalic = (style: string) => /^(italic|oblique)/.test(style);
 export const hasLine = (decoration: string, line: DecorationLine) => decoration.split(' ').includes(line);
 export type DecorationLine = 'underline' | 'line-through';
 
-/** The other weight of a Bold button. It returns to the source weight when that weight is on the other side. */
-export function toggleBold(weight: string, source: string) {
-  const bold = !isBold(weight);
-  return isBold(source) === bold ? source : bold ? '700' : '400';
-}
+/** The weight for bold or not bold. It is the source weight when that weight already fits. */
+export const boldWeight = (bold: boolean, source: string) => isBold(source) === bold ? source : bold ? '700' : '400';
 
 /** Adds or removes one line and keeps the others, in the order of a computed value. */
-export function toggleLine(decoration: string, line: DecorationLine) {
-  const on = (name: string) => decoration.split(' ').includes(name) !== (name === line);
+export function setLine(decoration: string, line: DecorationLine, present: boolean) {
+  const on = (name: string) => name === line ? present : decoration.split(' ').includes(name);
   return ['underline', 'overline', 'line-through'].filter(on).join(' ') || 'none';
 }
 
