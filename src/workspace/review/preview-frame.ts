@@ -49,6 +49,8 @@ export const Selection = Schema.Struct({
   })),
   /** True when the element has its own text, not only text in child elements. */
   textual: Schema.Boolean,
+  /** The element has child elements that a layout can arrange. */
+  hasChildren: Schema.Boolean,
   /** The element's own text without drafts, when it has exactly one text node. The Text field edits it. */
   ownText: Schema.NullOr(Schema.String),
   parent: Schema.NullOr(Schema.Struct({ display: Schema.String, direction: Schema.String })),
@@ -176,10 +178,12 @@ function selectionOf(element: Element): typeof Selection.Type {
     setState(matches, null);
     return { interaction, ...values };
   });
-  const parentStyle = element.parentElement ? win.getComputedStyle(element.parentElement) : null;
-  const parent = parentStyle ? { display: parentStyle.display, direction: parentStyle.flexDirection } : null;
   marked.forEach(({ mark, nodes }) => nodes.forEach(({ node, value }) => node.setAttribute(mark, value)));
   if (sheet) sheet.disabled = wasDisabled;
+  // The parent as the preview shows it, with its drafts. Its layout does not place an absolute or fixed element.
+  const parentStyle = element.parentElement ? win.getComputedStyle(element.parentElement) : null;
+  const placed = !/^(absolute|fixed)$/.test(win.getComputedStyle(element).position);
+  const parent = parentStyle && placed ? { display: parentStyle.display, direction: parentStyle.flexDirection } : null;
   // Apply the restored styles while transitions are still off, so the preview does not animate back.
   win.getComputedStyle(element).getPropertyValue('color');
   upsertStyle(doc, 'review-still', '');
@@ -205,6 +209,7 @@ function selectionOf(element: Element): typeof Selection.Type {
     mixed: base.mixed,
     states,
     textual: [...element.childNodes].some(node => node.nodeType === Node.TEXT_NODE && node.textContent?.trim()),
+    hasChildren: element.childElementCount > 0,
     ownText: ownNode ? sourceText(ownNode) : null,
     parent,
     colors: namedColors(element),

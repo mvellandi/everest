@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  alignmentOf, alignmentStyles, boldWeight, colorOf, flowOf, flowStyles, pixels, setLine, sizeModeOf, sizeStyles, transparent,
+  alignmentOf, alignmentStyles, boldWeight, colorOf, flowOf, flowStyles, pixels, selfAxes, setLine, sizeModeOf, sizeStyles, transparent,
 } from '../../src/workspace/review/controls/css';
 
 describe('inspector CSS mapping', () => {
@@ -30,6 +30,14 @@ describe('inspector CSS mapping', () => {
     expect(alignmentOf('horizontal', { 'justify-content': 'normal', 'align-items': 'normal' })).toBeNull();
     expect(alignmentOf('vertical', { 'justify-content': 'normal', 'align-items': 'start' })).toEqual({ x: 'start', y: 'start' });
     expect(alignmentOf('block', {})).toBeNull();
+  });
+
+  it('aligns a child across its flex parent, and on both axes of a grid', () => {
+    expect(selfAxes({ display: 'flex', direction: 'row' })).toEqual({ y: 'align-self' });
+    expect(selfAxes({ display: 'inline-flex', direction: 'column' })).toEqual({ x: 'align-self' });
+    expect(selfAxes({ display: 'grid', direction: 'row' })).toEqual({ x: 'justify-self', y: 'align-self' });
+    expect(selfAxes({ display: 'block', direction: 'row' })).toEqual({});
+    expect(selfAxes(null)).toEqual({});
   });
 
   it('expresses Fixed, Hug, and Fill with the parent flow', () => {

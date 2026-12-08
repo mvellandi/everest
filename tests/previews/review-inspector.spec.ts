@@ -86,8 +86,8 @@ test('the Text section appears only for an element with its own text, and icons 
   await expect(inspector.getByRole('region', { name: 'Text' })).toBeVisible();
   await expect(inspector.getByRole('textbox', { name: 'Font weight' })).toHaveValue('700');
 
-  await inspector.getByRole('group', { name: 'Flow' }).getByRole('button', { name: 'Horizontal' }).hover();
-  await expect(page.locator('.tip-popup', { hasText: 'Horizontal' })).toBeVisible();
+  await inspector.getByRole('group', { name: 'Text alignment' }).getByRole('button', { name: 'Align center' }).hover();
+  await expect(page.locator('.tip-popup', { hasText: 'Align center' })).toBeVisible();
 });
 
 test('text style buttons set bold, italic, underline, and strikethrough, and a second click removes the draft', async ({ page }) => {
@@ -203,6 +203,42 @@ test('padding and margin edit in pairs or on each side, and an empty maximum wid
   await waitForSettled(page);
   await expect.poll(() => styles('padding-top', 'margin-bottom', 'max-width')).toEqual(['0px', '4px', '300px']);
   await expect(page.getByRole('group', { name: 'Edits' })).toHaveCount(0);
+});
+
+test('a plain text element shows no Layout, and a child of a grid aligns itself in its parent', async ({ page }) => {
+  await page.goto(board + '&path=/members');
+  const inspector = page.getByRole('region', { name: 'Inspector' });
+  await page.getByRole('button', { name: 'Select element' }).click();
+  await frame(page, 'Field Quest').getByRole('heading', { name: 'Member directory' }).click({ force: true });
+  await waitForSettled(page);
+  await expect(inspector.getByRole('region', { name: 'Size' })).toBeVisible();
+  await expect(inspector.getByRole('region', { name: 'Layout' })).toHaveCount(0);
+
+  // The trail link is a grid.
+  await page.goto(board);
+  await selectMembersTrail(page, 'heading');
+  const heading = trails(page).filter({ hasText: 'Find members' }).locator('strong');
+  const position = () => heading.evaluate(node => [getComputedStyle(node).justifySelf, getComputedStyle(node).alignSelf]);
+  const source = await position();
+  const parent = inspector.getByRole('region', { name: 'In parent' });
+  const right = parent.getByRole('button', { name: 'Right in the parent' });
+  await right.click();
+  await waitForSettled(page);
+  await expect.poll(position).toEqual(['end', source[1]]);
+  await expect(right).toHaveAttribute('aria-pressed', 'true');
+  // A second click follows the parent again.
+  await right.click();
+  await waitForSettled(page);
+  await expect.poll(position).toEqual(['auto', source[1]]);
+  await expect(right).toHaveAttribute('aria-pressed', 'false');
+
+  // A draft layout of the parent counts too: a row aligns its children vertically only.
+  await selectMembersTrail(page);
+  await inspector.getByRole('group', { name: 'Flow' }).getByRole('button', { name: 'Horizontal' }).click();
+  await waitForSettled(page);
+  await selectMembersTrail(page, 'heading');
+  await expect(parent.getByRole('button', { name: 'Middle of the parent' })).toBeVisible();
+  await expect(right).toHaveCount(0);
 });
 
 test('selection reads the normal state of an element with hover styles', async ({ page }) => {

@@ -40,7 +40,6 @@
 .inspector .matrix .dot { width: 3px; height: 3px; border-radius: 50%; background: #b3aec4; }
 .inspector .matrix button:hover .dot { width: 5px; height: 5px; background: var(--i-muted); }
 .inspector .matrix button[aria-pressed="true"] .dot { width: 9px; height: 3px; border-radius: 2px; background: var(--accent, #e4572e); }
-.inspector .matrix[data-disabled] { opacity: .4; }
 
 /* Number field: the icon is the drag handle. */
 .inspector .number {

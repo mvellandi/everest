@@ -69,6 +69,16 @@ export function alignmentStyles(flow: Flow, x: Position, y: Position): Style[] {
   return axis ? [{ property: axis.x, value: x }, { property: axis.y, value: y }] : [];
 }
 
+/** The properties that align one child in its parent: across a flex row or column, and on both axes of a grid. */
+export function selfAxes(parent: Parent | null): { x?: string; y?: string } {
+  switch (parent ? flowOf(parent.display, parent.direction) : 'block') {
+    case 'horizontal': return { y: 'align-self' };
+    case 'vertical': return { x: 'align-self' };
+    case 'grid': return { x: 'justify-self', y: 'align-self' };
+    case 'block': return {};
+  }
+}
+
 /** The property that distributes free space along the flow, for "space between". */
 export const distributeProperty = (flow: Flow) => flow === 'horizontal' || flow === 'vertical' ? 'justify-content' : null;
 

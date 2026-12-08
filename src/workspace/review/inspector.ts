@@ -1,7 +1,8 @@
 // The inspector: a compact, icon-first panel. It shows only the sections that apply to the selected element.
 // Its controls are in controls/controls.ts.
 import {
-  AlignCenter, AlignHorizontalSpaceAround, AlignHorizontalSpaceBetween, AlignJustify, AlignLeft, AlignRight, AlignVerticalSpaceAround, ALargeSmall,
+  AlignCenter, AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalSpaceAround, AlignHorizontalSpaceBetween, AlignJustify, AlignLeft, AlignRight, AlignStartHorizontal, AlignStartVertical,
+  AlignVerticalSpaceAround, ALargeSmall,
   ArrowDown, ArrowDownToLine, ArrowLeftToLine, ArrowRight, ArrowRightToLine, ArrowUpDown, ArrowUpToLine,
   BetweenHorizontalStart, BetweenVerticalStart, Bold, Boxes, ChevronsRightLeft, Droplet, FoldHorizontal, FoldVertical, Italic, LayoutGrid,
   LetterText, Maximize, Monitor, MousePointer2, MousePointer2Off, MousePointerClick, MoveHorizontal, ScanLine, PanelBottomDashed, PanelLeftDashed,
@@ -9,7 +10,7 @@ import {
   SquareDashed, SquareRoundCorner, Strikethrough, Tablet, Underline, UnfoldHorizontal, UnfoldVertical, Weight, WrapText, type IconNode,
 } from 'lucide';
 import { icon } from '../../ui/icon';
-import { interactionsOf } from './board-state';
+import { interactionsOf, targetsOf } from './board-state';
 import { Message } from './board-message';
 import { Interaction, interactionLabel, mediaOptions } from './change-set';
 import { editableProperties } from './properties';
@@ -22,7 +23,7 @@ import {
 } from './controls/controls';
 import {
   alignmentOf, alignmentStyles, distributeProperty, flowOf, flowStyles, boldWeight, hasLine, isBold, isItalic, normalize, pixels, px,
-  sizeModeOf, setLine, sizeStyles, transparent, type Flow, type SizeMode,
+  selfAxes, setLine, sizeModeOf, sizeStyles, transparent, type Flow, type SizeMode,
 } from './controls/css';
 import './inspector.css';
 
@@ -84,7 +85,7 @@ function componentState(c: Ctx) {
 }
 
 function layoutSection(c: Ctx) {
-  const { h } = c;
+  const { h, selected } = c;
   const display = read(c, 'display');
   const direction = read(c, 'flex-direction');
   const flow = flowOf(display.value, direction.value);
@@ -95,6 +96,8 @@ function layoutSection(c: Ctx) {
   const spaced = distribute ? normalize(values[distribute]) === 'space-between' : false;
   const gap = read(c, 'gap');
   const wrap = read(c, 'flex-wrap');
+  // A layout arranges child elements. Without them, the section shows only for an element that already has a layout.
+  if (!selected.hasChildren && flow === 'block' && !flowMixed) return null;
   return h.section.class('group').attr('aria-label', 'Layout').children(
     h.header(h.h3('Layout'), resetAction(c, ['display', 'flex-direction', 'flex-wrap', 'align-items', 'justify-content', 'justify-items', 'gap'], 'layout')),
     h.div.class('row').children(
@@ -108,21 +111,21 @@ function layoutSection(c: Ctx) {
         ],
         choose: value => set(flowStyles(value as Flow)),
       }),
-      iconToggle(c, {
-        id: 'wrap', label: 'Wrap', icon: WrapText, pressed: wrap.mixed ? 'mixed' : wrap.value === 'wrap', disabled: flow !== 'horizontal' && flow !== 'vertical',
+      (flow === 'horizontal' || flow === 'vertical') && iconToggle(c, {
+        id: 'wrap', label: 'Wrap', icon: WrapText, pressed: wrap.mixed ? 'mixed' : wrap.value === 'wrap',
         message: set([{ property: 'flex-wrap', value: wrap.value === 'wrap' ? 'nowrap' : 'wrap' }]),
       }),
     ),
-    h.div.class('row align').children(
+    flow !== 'block' && h.div.class('row align').children(
       alignmentMatrix(c, {
-        value: flowMixed || alignment.some(({ mixed }) => mixed) ? null : alignmentOf(flow, values), disabled: flow === 'block',
+        value: flowMixed || alignment.some(({ mixed }) => mixed) ? null : alignmentOf(flow, values),
         styles: (x, y) => alignmentStyles(flow, x, y),
       }),
       h.div.class('stack').children(
         h.div.class('row').children(
           numberInput(c, {
             id: 'gap', label: 'Gap', icon: flow === 'vertical' ? BetweenHorizontalStart : BetweenVerticalStart,
-            value: pixels(gap.value) ?? 0, mixed: gap.mixed, min: 0, unit: 'px', disabled: flow === 'block',
+            value: pixels(gap.value) ?? 0, mixed: gap.mixed, min: 0, unit: 'px',
             styles: value => [{ property: 'gap', value: px(value) }],
           }),
           distribute && iconToggle(c, {
@@ -181,6 +184,39 @@ function spaceSection(c: Ctx) {
     h.header(h.h3('Space'), resetAction(c, properties, 'space')),
     spaceInputs(c, 'padding'),
     spaceInputs(c, 'margin'),
+  );
+}
+
+const selfChoices = {
+  x: { label: 'Horizontal position', choices: [
+    { value: 'start', label: 'Left in the parent', icon: AlignStartVertical },
+    { value: 'center', label: 'Center in the parent', icon: AlignCenterVertical },
+    { value: 'end', label: 'Right in the parent', icon: AlignEndVertical },
+  ] },
+  y: { label: 'Vertical position', choices: [
+    { value: 'start', label: 'Top of the parent', icon: AlignStartHorizontal },
+    { value: 'center', label: 'Middle of the parent', icon: AlignCenterHorizontal },
+    { value: 'end', label: 'Bottom of the parent', icon: AlignEndHorizontal },
+  ] },
+};
+
+/** Aligns the element in a flex or grid parent. A click on the pressed icon follows the parent's alignment again. */
+function parentSection(c: Ctx) {
+  const { h, model, selected } = c;
+  const axes = selfAxes(selected.parent);
+  const same = targetsOf(model).every(target => JSON.stringify(selfAxes(target.parent)) === JSON.stringify(axes));
+  const used = (['x', 'y'] as const).flatMap(axis => axes[axis] ? [{ axis, property: axes[axis] }] : []);
+  if (!used.length || !same) return null;
+  return h.section.class('group').attr('aria-label', 'In parent').children(
+    h.header(h.h3('In parent'), resetAction(c, used.map(({ property }) => property), 'position in parent')),
+    h.div.class('row').children(used.map(({ axis, property }) => {
+      const { value, mixed } = read(c, property);
+      const current = mixed ? null : normalize(value);
+      return iconChoices(c, {
+        id: `self-${axis}`, ...selfChoices[axis], value: current, reselect: true,
+        choose: next => set([{ property, value: next === current ? 'auto' : next }]),
+      });
+    })),
   );
 }
 
@@ -405,6 +441,7 @@ export function inspector(c: Ctx, variantName: string) {
   return c.h.section.class('inspector').attr('aria-label', 'Inspector').children(
     targetSection(c, variantName),
     layoutSection(c),
+    parentSection(c),
     sizeSection(c),
     spaceSection(c),
     ...appearanceSections(c),

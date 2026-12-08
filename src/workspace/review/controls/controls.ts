@@ -96,11 +96,11 @@ export function iconChoices(c: ControlCtx, options: {
 }
 
 /** A single icon toggle, such as wrap or bold. `message` is sent on a click. */
-export function iconToggle(c: Ctx, options: { id: string; label: string; icon: IconNode; pressed: boolean | 'mixed'; message: Message; disabled?: boolean }) {
+export function iconToggle(c: Ctx, options: { id: string; label: string; icon: IconNode; pressed: boolean | 'mixed'; message: Message }) {
   const { h } = c;
   return tip(c, options.id, options.label, tooltip => tooltip.trigger(h.button.class('icon-button').attrs({
     type: 'button', 'aria-label': options.label, 'aria-pressed': options.pressed === 'mixed' ? 'mixed' : options.pressed ? 'true' : 'false',
-  }).disabled(Boolean(options.disabled))).on('click', options.message).children(icon(h, options.icon, { size: 16 })));
+  })).on('click', options.message).children(icon(h, options.icon, { size: 16 })));
 }
 
 /** An icon button that sends a message, such as add or remove a section. */
@@ -120,7 +120,7 @@ export function resetAction(c: Ctx, properties: string[], label: string) {
 
 /** The 3×3 alignment matrix. A cell sets the horizontal and the vertical position together. */
 export function alignmentMatrix(c: Ctx, options: {
-  value: { x: Position; y: Position } | null; styles: (x: Position, y: Position) => Style[]; disabled: boolean;
+  value: { x: Position; y: Position } | null; styles: (x: Position, y: Position) => Style[];
 }) {
   const { h } = c;
   const cells = positions.flatMap(y => positions.map(x => ({ value: `${x} ${y}`, x, y })));
@@ -130,7 +130,6 @@ export function alignmentMatrix(c: Ctx, options: {
     props: {
       value: options.value ? [`${options.value.x} ${options.value.y}`] : [],
       items: cells.map(cell => ({ value: cell.value })),
-      disabled: options.disabled,
       loopFocus: true,
     },
     onEmit: ({ value }) => {
