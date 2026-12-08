@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  alignmentOf, alignmentStyles, boldWeight, colorOf, flowOf, flowStyles, pixels, selfAxes, setLine, sizeModeOf, sizeStyles, transparent,
+  alignmentOf, alignmentStyles, boldWeight, colorOf, flowOf, flowStyles, pixels, relativeTo, selfAxes, setLine, sizeModeOf, sizeStyles, transparent,
 } from '../../src/workspace/review/controls/css';
 
 describe('inspector CSS mapping', () => {
@@ -60,6 +60,14 @@ describe('inspector CSS mapping', () => {
     expect(setLine('line-through', 'underline', true)).toBe('underline line-through');
     expect(setLine('underline overline', 'underline', false)).toBe('overline');
     expect(setLine('underline', 'underline', false)).toBe('none');
+  });
+
+  it('reads a line height or letter spacing as a factor of the font size', () => {
+    expect(relativeTo('43.008px', '44.8px')).toBe(0.96);
+    expect(relativeTo('-2.464px', '44.8px')).toBe(-0.055);
+    expect(relativeTo('1.2', '44.8px')).toBe(1.2);
+    expect(relativeTo('-0.02em', '44.8px')).toBe(-0.02);
+    expect(relativeTo('normal', '44.8px')).toBeNull();
   });
 
   it('reads computed colors and lengths', () => {

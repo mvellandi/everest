@@ -23,7 +23,7 @@ import {
 } from './controls/controls';
 import {
   alignmentOf, alignmentStyles, distributeProperty, flowOf, flowStyles, boldWeight, hasLine, isBold, isItalic, normalize, pixels, px,
-  selfAxes, setLine, sizeModeOf, sizeStyles, transparent, type Flow, type SizeMode,
+  relativeTo, selfAxes, setLine, sizeModeOf, sizeStyles, transparent, type Flow, type SizeMode,
 } from './controls/css';
 import './inspector.css';
 
@@ -350,8 +350,14 @@ function textSection(c: Ctx) {
   const { h } = c;
   const size = read(c, 'font-size');
   const weight = read(c, 'font-weight');
-  const lineHeight = read(c, 'line-height');
-  const spacing = read(c, 'letter-spacing');
+  // Relative values follow a change of the font size. A computed px value belongs to the source font size.
+  const relative = (property: string) => {
+    const { values, instancesMixed } = read(c, property);
+    const [value, ...others] = values.map((entry, index) => relativeTo(entry, size.befores[index]));
+    return { value, mixed: instancesMixed || others.some(other => Math.abs((other ?? 0) - (value ?? 0)) > 0.001) };
+  };
+  const lineHeight = relative('line-height');
+  const spacing = relative('letter-spacing');
   const color = read(c, 'color');
   const align = read(c, 'text-align');
   const style = read(c, 'font-style');
@@ -370,12 +376,12 @@ function textSection(c: Ctx) {
     ),
     h.div.class('row').children(
       numberInput(c, {
-        id: 'line-height', label: 'Line height', icon: ArrowUpDown, value: pixels(lineHeight.value), mixed: lineHeight.mixed,
-        min: 0, unit: 'px', styles: value => [{ property: 'line-height', value: px(value) }],
+        id: 'line-height', label: 'Line height', icon: ArrowUpDown, ...lineHeight, placeholder: lineHeight.mixed ? undefined : 'Auto',
+        min: 0, step: 0.05, styles: value => [{ property: 'line-height', value: String(value) }], clear: [{ property: 'line-height', value: 'normal' }],
       }),
       numberInput(c, {
-        id: 'letter-spacing', label: 'Letter spacing', icon: LetterText, value: pixels(spacing.value) ?? 0, mixed: spacing.mixed,
-        step: 0.1, unit: 'px', styles: value => [{ property: 'letter-spacing', value: px(value) }],
+        id: 'letter-spacing', label: 'Letter spacing', icon: LetterText, value: Math.round((spacing.value ?? 0) * 10000) / 100, mixed: spacing.mixed,
+        step: 0.5, unit: '%', styles: value => [{ property: 'letter-spacing', value: `${Math.round(value * 100) / 10000}em` }],
       }),
     ),
     h.div.class('row').attrs({ role: 'group', 'aria-label': 'Text style' }).children(

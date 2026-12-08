@@ -31,7 +31,7 @@ function readTarget(model: Board, target: Selected, property: string) {
 }
 
 /**
- * The value of a property in the first selected variant, and `values` with one entry for each variant. It is mixed
+ * The value of a property in the first selected variant, and `values` and `befores` with one entry for each variant. It is mixed
  * when the variants or the instances in scope differ, and changed when any variant has a draft.
  */
 export function read({ model }: Pick<Ctx, 'model'>, property: string) {
@@ -41,6 +41,7 @@ export function read({ model }: Pick<Ctx, 'model'>, property: string) {
     before,
     value,
     values: targets.map(target => target.value),
+    befores: targets.map(target => target.before),
     changed: targets.some(target => target.changed),
     instancesMixed: targets.some(target => target.mixed),
     mixed: targets.some(target => target.mixed || normalize(target.value) !== normalize(value)),

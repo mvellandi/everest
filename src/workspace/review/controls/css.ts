@@ -106,6 +106,13 @@ export function sizeStyles(axis: 'width' | 'height', mode: SizeMode, current: nu
   }
 }
 
+/** A line height or letter spacing as a factor of the font size: from px, em, or a plain number. `normal` has none. */
+export function relativeTo(value: string, fontSize: string) {
+  const number = pixels(value);
+  if (number === null) return null;
+  return Math.round((value.endsWith('px') ? number / (pixels(fontSize) || 1) : number) * 10000) / 10000;
+}
+
 export const isBold = (weight: string) => Number(weight) >= 600;
 export const isItalic = (style: string) => /^(italic|oblique)/.test(style);
 export const hasLine = (decoration: string, line: DecorationLine) => decoration.split(' ').includes(line);

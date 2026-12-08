@@ -241,6 +241,36 @@ test('a plain text element shows no Layout, and a child of a grid aligns itself 
   await expect(right).toHaveCount(0);
 });
 
+test('line height and letter spacing follow a change of the font size', async ({ page }) => {
+  await page.goto(board + '&path=/members');
+  const heading = frame(page, 'Field Quest').getByRole('heading', { name: 'Member directory' });
+  const styles = () => heading.evaluate(node => [getComputedStyle(node).lineHeight, getComputedStyle(node).letterSpacing]);
+  await heading.evaluate(node => {
+    const style = node.ownerDocument.createElement('style');
+    style.textContent = 'main h1 { font-size: 40px !important; line-height: 1.5 !important; letter-spacing: -.05em !important }';
+    node.ownerDocument.head.prepend(style);
+  });
+  await page.getByRole('button', { name: 'Select element' }).click();
+  await heading.click({ force: true });
+  await waitForSettled(page);
+  const field = (name: string) => page.getByRole('region', { name: 'Inspector' }).getByRole('textbox', { name, exact: true });
+  const fill = async (name: string, value: string) => {
+    await field(name).fill(value);
+    await waitForSettled(page);
+  };
+  await expect(field('Line height')).toHaveValue('1.5');
+  await expect(field('Letter spacing')).toHaveValue('-5');
+  await fill('Line height', '1.2');
+  await fill('Letter spacing', '-2.5');
+  await expect.poll(styles).toEqual(['48px', '-1px']);
+  await fill('Font size', '20');
+  await expect.poll(styles).toEqual(['24px', '-0.5px']);
+  await expect(field('Line height')).toHaveValue('1.2');
+  await fill('Line height', '');
+  await expect(field('Line height')).toHaveAttribute('placeholder', 'Auto');
+  await expect.poll(async () => (await styles())[0]).toBe('normal');
+});
+
 test('selection reads the normal state of an element with hover styles', async ({ page }) => {
   await page.goto(board);
   const button = frame(page, 'Pocket Atlas').getByRole('link', { name: 'Explore the landscape' });
