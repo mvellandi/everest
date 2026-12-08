@@ -44,6 +44,8 @@ export const Message = UiSchema.TaggedEnum({
   ClearedSelection: {},
   ScopeChanged: { scope: Scope },
   PropertyChanged: { property: Schema.String, value: Schema.String },
+  /** Returns each selected variant to its own source value. */
+  StylesReset: { properties: Schema.Array(Schema.String) },
   StylesChanged: { styles: Schema.Array(Schema.Struct({ property: Schema.String, value: Schema.String })) },
   HintOpened: { id: Schema.String },
   HintClosed: { id: Schema.String },

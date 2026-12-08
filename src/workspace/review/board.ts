@@ -548,6 +548,13 @@ const ReviewBoard = Html.component({
       }),
       request: false,
     })),
+    StylesReset: ($, { properties }) => $.run(recordChanges.make({
+      changes: targetsOf($.model).flatMap(target => {
+        const { before } = valuesFor(target, $.model.scope);
+        return properties.map(property => newChange($.model, target, { style: { property, before: before[property], after: before[property] } }));
+      }),
+      request: false,
+    })),
     HintOpened: ($, { id }) => $.evolve({ hint: id }),
     HintClosed: ($, { id }) => $.model.hint === id ? $.evolve({ hint: null }) : $.model,
     NoteEdited: ($, { note }) => $.evolve({ note }),

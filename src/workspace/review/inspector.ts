@@ -12,7 +12,7 @@ import { textField } from './text-field';
 import { variantChoice } from './variant-choice';
 
 const EditMessage = UiSchema.TaggedEnum({ Input: { text: Schema.String }, Blur: {}, Reset: {} });
-const EditEvent = UiSchema.TaggedEnum({ Committed: { value: Schema.String } });
+const EditEvent = UiSchema.TaggedEnum({ Committed: { value: Schema.String }, ResetRequested: {} });
 const PropertyRow = Html.component({
   name: 'ReviewProperty',
   props: Schema.Struct({
@@ -28,8 +28,8 @@ const PropertyRow = Html.component({
     Input: ($, { text }) => text.trim()
       ? $.set(null).emit(EditEvent.Committed({ value: text }))
       : '',
-    Blur: ($) => $.model === '' ? $.set(null).emit(EditEvent.Committed({ value: $.props.before })) : $.model,
-    Reset: ($) => $.set(null).emit(EditEvent.Committed({ value: $.props.before })),
+    Blur: ($) => $.model === '' ? $.set(null).emit(EditEvent.ResetRequested()) : $.model,
+    Reset: ($) => $.set(null).emit(EditEvent.ResetRequested()),
   },
   view: (h, draft) => {
     const { property, label, options, before, value, changed } = h.props;
@@ -116,7 +116,10 @@ export function inspector(h: Html.H<Message>, model: Board, selected: Selected, 
           key: `${selectorFor(identity, scope.instances)}|${scope.media}|${scope.interaction}|${property.name}`,
           props: { property: property.name, label: property.label, options: property.options ?? (/(^|-)color$/.test(property.name) ? colors : []),
             before, value: change?.style?.after ?? before, changed: Boolean(change) },
-          onEmit: { Committed: ({ value }) => Message.PropertyChanged({ property: property.name, value }) },
+          onEmit: {
+            Committed: ({ value }) => Message.PropertyChanged({ property: property.name, value }),
+            ResetRequested: () => Message.StylesReset({ properties: [property.name] }),
+          },
         });
       }),
     )),

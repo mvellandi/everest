@@ -86,17 +86,19 @@ export function iconToggle(c: Ctx, options: { id: string; label: string; icon: I
   }).disabled(Boolean(options.disabled))).on('click', set(options.styles)).children(icon(h, options.icon, { size: 16 })));
 }
 
-/** An icon button that sends styles, such as add or remove a section. */
-export function iconAction(c: Ctx, options: { id: string; label: string; icon: IconNode; styles: Style[] }) {
+/** An icon button that sends a message, such as add or remove a section. */
+export function iconAction(c: Ctx, options: { id: string; label: string; icon: IconNode; message: Message }) {
   const { h } = c;
   return tip(c, options.id, options.label, tooltip => tooltip.trigger(h.button.class('icon-button').attrs({
     type: 'button', 'aria-label': options.label,
-  })).on('click', set(options.styles)).children(icon(h, options.icon, { size: 16 })));
+  })).on('click', options.message).children(icon(h, options.icon, { size: 16 })));
 }
 
 export function resetAction(c: Ctx, properties: string[], label: string) {
-  const styles = properties.flatMap(property => read(c, property).changed ? [{ property, value: read(c, property).before }] : []);
-  return styles.length ? iconAction(c, { id: `reset:${properties.join('+')}`, label: `Reset ${label}`, icon: RotateCcw, styles }) : null;
+  const changed = properties.filter(property => read(c, property).changed);
+  return changed.length
+    ? iconAction(c, { id: `reset:${properties.join('+')}`, label: `Reset ${label}`, icon: RotateCcw, message: Message.StylesReset({ properties: changed }) })
+    : null;
 }
 
 /** The 3×3 alignment matrix. A cell sets the horizontal and the vertical position together. */
@@ -164,8 +166,8 @@ export function optionalSection(c: Ctx, options: {
     h.header(
       h.h3(options.title),
       options.present
-        ? iconAction(c, { id: `${options.id}:remove`, label: `Remove ${options.title.toLowerCase()}`, icon: Minus, styles: options.remove })
-        : iconAction(c, { id: `${options.id}:add`, label: `Add ${options.title.toLowerCase()}`, icon: Plus, styles: options.add }),
+        ? iconAction(c, { id: `${options.id}:remove`, label: `Remove ${options.title.toLowerCase()}`, icon: Minus, message: set(options.remove) })
+        : iconAction(c, { id: `${options.id}:add`, label: `Add ${options.title.toLowerCase()}`, icon: Plus, message: set(options.add) }),
     ),
     options.present && options.children(),
   );

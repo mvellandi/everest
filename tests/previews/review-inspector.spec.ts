@@ -143,6 +143,46 @@ test('text style buttons set bold, italic, underline, and strikethrough, and a s
   await expect(page.getByRole('group', { name: 'Edits' })).toHaveCount(0);
 });
 
+test('Reset returns each selected variant to its own source value, in both panel designs', async ({ page }) => {
+  await page.goto(board + '&path=/members');
+  // Give the variants different source colors, whatever their stylesheets say today.
+  const heading = (variant: string) => frame(page, variant).getByRole('heading', { name: 'Member directory' });
+  const colors = () => Promise.all(['Pocket Atlas', 'Field Quest'].map(variant => heading(variant).evaluate(node => getComputedStyle(node).color)));
+  for (const [variant, color] of [['Pocket Atlas', 'rgb(1, 2, 3)'], ['Field Quest', 'rgb(4, 5, 6)']]) {
+    await heading(variant).evaluate((node, value) => {
+      const style = node.ownerDocument.createElement('style');
+      style.textContent = `main h1 { color: ${value} !important }`;
+      node.ownerDocument.head.prepend(style);
+    }, color);
+  }
+  const source = ['rgb(1, 2, 3)', 'rgb(4, 5, 6)'];
+  await expect.poll(colors).toEqual(source);
+  await page.getByRole('button', { name: 'Select element' }).click();
+  await heading('Field Quest').click({ force: true });
+  await waitForSettled(page);
+  const inspector = page.getByRole('region', { name: 'Inspector' });
+  await inspector.getByRole('button', { name: 'All variants' }).click();
+  await waitForSettled(page);
+
+  const red = ['rgb(255, 0, 0)', 'rgb(255, 0, 0)'];
+  await inspector.getByLabel('Text color', { exact: true }).fill('#ff0000');
+  await waitForSettled(page);
+  await expect.poll(colors).toEqual(red);
+  await inspector.getByRole('button', { name: 'Reset text' }).click();
+  await waitForSettled(page);
+  await expect.poll(colors).toEqual(source);
+  await expect(page.getByRole('group', { name: 'Edits' })).toHaveCount(0);
+
+  await page.getByLabel('Panel design').selectOption('Field list');
+  await page.getByRole('combobox', { name: 'Color', exact: true }).fill('rgb(255, 0, 0)');
+  await waitForSettled(page);
+  await expect.poll(colors).toEqual(red);
+  await page.getByRole('button', { name: 'Reset Color', exact: true }).click();
+  await waitForSettled(page);
+  await expect.poll(colors).toEqual(source);
+  await expect(page.getByRole('group', { name: 'Edits' })).toHaveCount(0);
+});
+
 test('selection reads the normal state of an element with hover styles', async ({ page }) => {
   await page.goto(board);
   const button = frame(page, 'Pocket Atlas').getByRole('link', { name: 'Explore the landscape' });
