@@ -96,6 +96,23 @@ export function sizeStyles(axis: 'width' | 'height', mode: SizeMode, current: nu
   }
 }
 
+export const isBold = (weight: string) => Number(weight) >= 600;
+export const isItalic = (style: string) => /^(italic|oblique)/.test(style);
+export const hasLine = (decoration: string, line: DecorationLine) => decoration.split(' ').includes(line);
+export type DecorationLine = 'underline' | 'line-through';
+
+/** The other weight of a Bold button. It returns to the source weight when that weight is on the other side. */
+export function toggleBold(weight: string, source: string) {
+  const bold = !isBold(weight);
+  return isBold(source) === bold ? source : bold ? '700' : '400';
+}
+
+/** Adds or removes one line and keeps the others, in the order of a computed value. */
+export function toggleLine(decoration: string, line: DecorationLine) {
+  const on = (name: string) => decoration.split(' ').includes(name) !== (name === line);
+  return ['underline', 'overline', 'line-through'].filter(on).join(' ') || 'none';
+}
+
 /** `#rrggbb` and an alpha from 0 to 1 for a computed CSS color, or null for an unknown format. */
 export function colorOf(value: string) {
   if (value === 'transparent') return { hex: '#000000', alpha: 0 };

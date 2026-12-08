@@ -78,11 +78,11 @@ export function iconChoices(c: ControlCtx, options: {
   });
 }
 
-/** A single icon toggle, such as wrap or space between. */
-export function iconToggle(c: Ctx, options: { id: string; label: string; icon: IconNode; pressed: boolean; styles: Style[]; disabled?: boolean }) {
+/** A single icon toggle, such as wrap or bold. Its `styles` are the values after a click. */
+export function iconToggle(c: Ctx, options: { id: string; label: string; icon: IconNode; pressed: boolean | 'mixed'; styles: Style[]; disabled?: boolean }) {
   const { h } = c;
   return tip(c, options.id, options.label, tooltip => tooltip.trigger(h.button.class('icon-button').attrs({
-    type: 'button', 'aria-label': options.label, 'aria-pressed': options.pressed ? 'true' : 'false',
+    type: 'button', 'aria-label': options.label, 'aria-pressed': options.pressed === 'mixed' ? 'mixed' : options.pressed ? 'true' : 'false',
   }).disabled(Boolean(options.disabled))).on('click', set(options.styles)).children(icon(h, options.icon, { size: 16 })));
 }
 

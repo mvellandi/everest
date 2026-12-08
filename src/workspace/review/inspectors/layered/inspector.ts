@@ -4,9 +4,9 @@
 import { Html } from 'effect/ui/html';
 import {
   AlignCenter, AlignJustify, AlignLeft, AlignRight, ALargeSmall, ArrowDown, ArrowRight, ArrowUpDown,
-  BetweenHorizontalStart, BetweenVerticalStart, Bold, Boxes, Droplet, FoldHorizontal, FoldVertical, LayoutGrid,
+  BetweenHorizontalStart, BetweenVerticalStart, Bold, Boxes, Droplet, FoldHorizontal, FoldVertical, Italic, LayoutGrid,
   LetterText, Maximize, Monitor, MousePointer2, MousePointer2Off, MousePointerClick, MoveHorizontal, ScanLine, PanelLeftRightDashed, PanelTopBottomDashed, Ruler, Smartphone, Square,
-  SquareDashed, SquareMousePointer, SquareRoundCorner, Tablet, UnfoldHorizontal, UnfoldVertical, WrapText, AlignHorizontalSpaceBetween,
+  SquareDashed, SquareMousePointer, SquareRoundCorner, Strikethrough, Tablet, Underline, UnfoldHorizontal, UnfoldVertical, Weight, WrapText, AlignHorizontalSpaceBetween,
 } from 'lucide';
 import { icon } from '../../../../ui/icon';
 import { interactionsOf, type Board } from '../../board-state';
@@ -20,8 +20,8 @@ import {
   type Ctx,
 } from '../../controls/controls';
 import {
-  alignmentOf, alignmentStyles, colorOf, distributeProperty, flowOf, flowStyles, normalize, pixels, px, sizeModeOf,
-  sizeStyles, transparent, type Flow, type SizeMode,
+  alignmentOf, alignmentStyles, colorOf, distributeProperty, flowOf, flowStyles, hasLine, isBold, isItalic, normalize, pixels, px,
+  sizeModeOf, sizeStyles, toggleBold, toggleLine, transparent, type Flow, type SizeMode,
 } from '../../controls/css';
 import './layered.css';
 
@@ -263,15 +263,17 @@ function textLayer(c: Ctx) {
   const spacing = read(c, 'letter-spacing');
   const color = read(c, 'color');
   const align = read(c, 'text-align');
+  const style = read(c, 'font-style');
+  const decoration = read(c, 'text-decoration-line');
   return h.section.class('group').attr('aria-label', 'Text').children(
-    h.header(h.h3('Text'), resetAction(c, ['font-size', 'font-weight', 'line-height', 'letter-spacing', 'color', 'text-align'], 'text')),
+    h.header(h.h3('Text'), resetAction(c, ['font-size', 'font-weight', 'font-style', 'text-decoration-line', 'line-height', 'letter-spacing', 'color', 'text-align'], 'text')),
     h.div.class('row').children(
       numberInput(c, {
         id: 'font-size', label: 'Font size', icon: ALargeSmall, value: pixels(size.value), mixed: size.mixed, min: 1, unit: 'px',
         styles: value => [{ property: 'font-size', value: px(value) }],
       }),
       numberInput(c, {
-        id: 'font-weight', label: 'Font weight', icon: Bold, value: Number(weight.value) || 400, mixed: weight.mixed,
+        id: 'font-weight', label: 'Font weight', icon: Weight, value: Number(weight.value) || 400, mixed: weight.mixed,
         min: 100, max: 900, step: 100, styles: value => [{ property: 'font-weight', value: String(value) }],
       }),
     ),
@@ -283,6 +285,24 @@ function textLayer(c: Ctx) {
       numberInput(c, {
         id: 'letter-spacing', label: 'Letter spacing', icon: LetterText, value: pixels(spacing.value) ?? 0, mixed: spacing.mixed,
         step: 0.1, unit: 'px', styles: value => [{ property: 'letter-spacing', value: px(value) }],
+      }),
+    ),
+    h.div.class('row').attrs({ role: 'group', 'aria-label': 'Text style' }).children(
+      iconToggle(c, {
+        id: 'bold', label: 'Bold', icon: Bold, pressed: weight.mixed ? 'mixed' : isBold(weight.value),
+        styles: [{ property: 'font-weight', value: toggleBold(weight.value, weight.before) }],
+      }),
+      iconToggle(c, {
+        id: 'italic', label: 'Italic', icon: Italic, pressed: style.mixed ? 'mixed' : isItalic(style.value),
+        styles: [{ property: 'font-style', value: isItalic(style.value) ? 'normal' : 'italic' }],
+      }),
+      iconToggle(c, {
+        id: 'underline', label: 'Underline', icon: Underline, pressed: decoration.mixed ? 'mixed' : hasLine(decoration.value, 'underline'),
+        styles: [{ property: 'text-decoration-line', value: toggleLine(decoration.value, 'underline') }],
+      }),
+      iconToggle(c, {
+        id: 'strikethrough', label: 'Strikethrough', icon: Strikethrough, pressed: decoration.mixed ? 'mixed' : hasLine(decoration.value, 'line-through'),
+        styles: [{ property: 'text-decoration-line', value: toggleLine(decoration.value, 'line-through') }],
       }),
     ),
     h.div.class('row').children(
@@ -305,7 +325,7 @@ const detailProperties = [
   'display', 'flex-direction', 'flex-wrap', 'align-items', 'justify-content', 'justify-items', 'gap',
   'padding-top', 'padding-right', 'padding-bottom', 'padding-left', 'width', 'height', 'flex-grow',
   'opacity', 'border-radius', 'background-color', 'border-style', 'border-width', 'border-color',
-  'font-size', 'font-weight', 'line-height', 'letter-spacing', 'color', 'text-align',
+  'font-size', 'font-weight', 'font-style', 'text-decoration-line', 'line-height', 'letter-spacing', 'color', 'text-align',
   'outline-style', 'outline-width', 'outline-color', 'outline-offset',
 ];
 

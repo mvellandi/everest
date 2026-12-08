@@ -113,6 +113,36 @@ test('the Text section appears only for an element with its own text, and icons 
   await expect(page.locator('.tip-popup', { hasText: 'Horizontal' })).toBeVisible();
 });
 
+test('text style buttons set bold, italic, underline, and strikethrough, and a second click removes the draft', async ({ page }) => {
+  await page.goto(board + '&path=/members');
+  const heading = frame(page, 'Field Quest').getByRole('heading', { name: 'Member directory' });
+  const styles = () => heading.evaluate(node => {
+    const { fontWeight, fontStyle, textDecorationLine } = getComputedStyle(node);
+    return [fontWeight, fontStyle, textDecorationLine];
+  });
+  const source = await styles();
+  await page.getByRole('button', { name: 'Select element' }).click();
+  await heading.click({ force: true });
+  await waitForSettled(page);
+  const group = page.getByRole('region', { name: 'Inspector' }).getByRole('group', { name: 'Text style' });
+  const press = async (name: string) => {
+    await group.getByRole('button', { name }).click();
+    await waitForSettled(page);
+  };
+
+  await expect(group.getByRole('button', { name: 'Bold' })).toHaveAttribute('aria-pressed', String(Number(source[0]) >= 600));
+  for (const name of ['Bold', 'Italic', 'Underline', 'Strikethrough']) await press(name);
+  await expect.poll(styles).toEqual([Number(source[0]) >= 600 ? '400' : '700', 'italic', 'underline line-through']);
+  await expect(group.getByRole('button', { name: 'Italic' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(await edits(page, 'Field Quest')).toContainText('text-decoration-line');
+
+  await press('Underline');
+  await expect.poll(styles).toEqual([Number(source[0]) >= 600 ? '400' : '700', 'italic', 'line-through']);
+  for (const name of ['Bold', 'Italic', 'Strikethrough']) await press(name);
+  await expect.poll(styles).toEqual(source);
+  await expect(page.getByRole('group', { name: 'Edits' })).toHaveCount(0);
+});
+
 test('selection reads the normal state of an element with hover styles', async ({ page }) => {
   await page.goto(board);
   const button = frame(page, 'Pocket Atlas').getByRole('link', { name: 'Explore the landscape' });

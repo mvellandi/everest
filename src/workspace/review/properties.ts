@@ -45,6 +45,8 @@ export const propertyGroups: { name: string; properties: EditableProperty[] }[] 
     properties: [
       { name: 'font-size', label: 'Font size' },
       { name: 'font-weight', label: 'Font weight', options: ['300', '400', '500', '600', '700', '800'] },
+      { name: 'font-style', label: 'Font style', options: ['normal', 'italic'] },
+      { name: 'text-decoration-line', label: 'Text decoration', options: ['none', 'underline', 'line-through', 'underline line-through'] },
       { name: 'line-height', label: 'Line height' },
       { name: 'letter-spacing', label: 'Letter spacing' },
       { name: 'color', label: 'Color' },
