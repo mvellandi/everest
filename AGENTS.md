@@ -22,6 +22,7 @@ For questions about libraries, first check `/Users/mvellandi/PROJECTS/side/depen
 9. Run `npm run previews:list` to get the path of every named preview.
 10. During `vite dev`, the Effect UI DevTools MCP server runs at `http://127.0.0.1:4774/mcp`. Use `find_instances`, `get_state`, `get_chain`, and `wait` to diagnose behavior before you change code.
 11. Named roles do review board work and UX research. Read `roles/README.md` in the `bigtechclub-plans` directory to choose one. A change to the review board tool (`src/workspace/`) follows `review-board-developer`. A change to a variant, from the board or from an annotation, follows `variant-change-implementer`. A question about how other tools solve a design problem follows `ux-researcher`.
+12. Research and reference material is in the private library at `/Users/mvellandi/PROJECTS/library`. It serves every project. Read its `AGENTS.md` and `catalog.json` before research. Save new research there with its `capture` skill.
 
 ## RESPONSE INSTRUCTIONS
 
