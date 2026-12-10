@@ -10,6 +10,6 @@ export default defineConfig({
   webServer: {
     command: `npm run dev -- --host 127.0.0.1 --port ${port} --strictPort`,
     url: baseURL,
-    env: { BIGTECHCLUB_TEST_QUEUE: 'memory' },
+    env: { EVEREST_TEST_QUEUE: 'memory' },
   },
 });

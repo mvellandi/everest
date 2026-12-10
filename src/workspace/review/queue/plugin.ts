@@ -47,8 +47,8 @@ export function reviewQueuePlugin(root: string): Plugin {
       return false;
     }
   };
-  const memory = process.env.BIGTECHCLUB_TEST_QUEUE === 'memory';
-  const directory = join(homedir(), '.local', 'state', 'bigtechclub', 'review-queue',
+  const memory = process.env.EVEREST_TEST_QUEUE === 'memory';
+  const directory = join(homedir(), '.local', 'state', 'everest', 'review-queue',
     createHash('sha256').update(realpathSync(root)).digest('hex'));
   let db: ReturnType<typeof openQueue> | undefined;
   function store() {
@@ -107,7 +107,7 @@ export function reviewQueuePlugin(root: string): Plugin {
       }, 2000);
       mkdirSync(directory, { recursive: true, mode: 0o700 });
       const engine = batchEngine({ root, store, worktrees: join(directory, 'worktrees'), releasing: candidates.release,
-        ...(!memory && process.env.BIGTECHCLUB_TEST_INTEGRATION !== '1' ? { checks: integrationChecks(root, directory) } : {}),
+        ...(!memory && process.env.EVEREST_TEST_INTEGRATION !== '1' ? { checks: integrationChecks(root, directory) } : {}),
       });
       // Before Vite's own middleware, so the candidate's pages and modules come from its server.
       server.middlewares.use(candidates.middleware);

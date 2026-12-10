@@ -10,7 +10,7 @@ For questions about libraries, first check `/Users/mvellandi/PROJECTS/side/depen
 
 ## UX workspace
 
-1. Plans, decisions, next steps, and product direction are private. They are in the `bigtechclub-plans` directory next to the main checkout, if it exists. The main checkout is the parent of `git rev-parse --path-format=absolute --git-common-dir`. `README.md` in that directory maps it: plan, decisions, product, domain assessments, roles, research, and history. Record new plans and decisions there, not in this repository.
+1. Plans, decisions, next steps, and product direction are private. They are in the `everest-plans` directory next to the main checkout, if it exists. The main checkout is the parent of `git rev-parse --path-format=absolute --git-common-dir`. `README.md` in that directory maps it: plan, decisions, product, domain assessments, roles, research, and history. Record new plans and decisions there, not in this repository.
    Read `product/direction.md` and `product/architecture-principles.md` in that directory before changing an app boundary.
 2. For an app with a variant registry, define each design and its named previews in `src/<app>/variants/<id>/variant.ts`. Follow the app’s contract. Register the variant once in `variants.dev.ts`. Add journey coverage under `tests/previews/`. Change the production default only when requested.
 3. Use the document query parameter `variant` to select a design. Use `scenario` for fixture-backed states. Use the normal route and filters for states they already represent. Verify each named preview URL in a fresh tab.
@@ -21,7 +21,7 @@ For questions about libraries, first check `/Users/mvellandi/PROJECTS/side/depen
 8. A preview test fails when the Effect UI message log records a `Failed` or `LayerFailed` entry. Fix the cause. Do not remove the check.
 9. Run `npm run previews:list` to get the path of every named preview.
 10. During `vite dev`, the Effect UI DevTools MCP server runs at `http://127.0.0.1:4774/mcp`. Use `find_instances`, `get_state`, `get_chain`, and `wait` to diagnose behavior before you change code.
-11. Named roles do review board work and UX research. Read `roles/README.md` in the `bigtechclub-plans` directory to choose one. A change to the review board tool (`src/workspace/`) follows `review-board-developer`. A change to a variant, from the board or from an annotation, follows `variant-change-implementer`. A question about how other tools solve a design problem follows `ux-researcher`.
+11. Named roles do review board work and UX research. Read `roles/README.md` in the `everest-plans` directory to choose one. A change to the review board tool (`src/workspace/`) follows `review-board-developer`. A change to a variant, from the board or from an annotation, follows `variant-change-implementer`. A question about how other tools solve a design problem follows `ux-researcher`.
 12. Research and reference material is in the private library at `/Users/mvellandi/PROJECTS/library`. It serves every project. Read its `AGENTS.md` and `catalog.json` before research. Save new research there with its `capture` skill.
 
 ## RESPONSE INSTRUCTIONS

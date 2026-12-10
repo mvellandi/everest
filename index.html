@@ -10,7 +10,7 @@
   <script>
     (() => {
       try {
-        const mode = localStorage.getItem('bigtechclub-theme') || 'system';
+        const mode = localStorage.getItem('everest-theme') || 'system';
         const dark = window.matchMedia('(prefers-color-scheme: dark)').matches;
         document.documentElement.dataset.theme = mode === 'dark' || (mode === 'system' && dark) ? 'dark' : 'light';
         document.documentElement.dataset.themeMode = mode;

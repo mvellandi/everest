@@ -1,5 +1,5 @@
 // Runs a Vite dev server for another checkout of this repository, in a child process. The queue uses it for a
-// candidate preview (candidate-preview.ts), with BIGTECHCLUB_CANDIDATE set: vite.config.js then leaves out the queue
+// candidate preview (candidate-preview.ts), with EVEREST_CANDIDATE set: vite.config.js then leaves out the queue
 // plugin and the DevTools server. The candidate test uses it for a temporary repository.
 // Arguments: checkout, base path, port, cache directory, the main checkout's node_modules.
 // The checkout's node_modules is a link to that directory. The cache directory keeps the servers' caches apart.

@@ -12,9 +12,9 @@ const Launcher = Html.component({
 }).make({
   init: () => ({}),
   update: ({ model }) => model,
-  head: () => [Head.title('Workspace · Big Tech Club')],
+  head: () => [Head.title('Workspace · Everest')],
   view: (h) => h.main.class('workspace').children(
-    h.header('Big Tech Club'),
+    h.header('Everest'),
     h.h1('UX workspace'),
     h.p.class('tools').children(
       h.a.attr('href', './review/').children('Review board'),

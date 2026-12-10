@@ -309,7 +309,7 @@ const ReviewBoard = Html.component({
     return $.set(planned.model).run(updateLocation(initial),
       QueueCommand.make({ action: { type: 'history' } }), ...planned.commands);
   },
-  head: () => [Head.title('Review board · Big Tech Club')],
+  head: () => [Head.title('Review board · Everest')],
   subscriptions: ({ model }) => [
     HtmlSubscription.onCustomEvent(queueChangedEvent, () => Message.QueueChanged()),
     // The dev server's event needs a live hot-update connection. A preview tab can lose it, for example after a server

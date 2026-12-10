@@ -369,7 +369,7 @@ test('the inspector resolves member ownership again after a preview remount', as
 function queueCli<T>(baseURL: string, type: Operation['type'], input?: unknown, expectedExit = 0): T {
   const result = spawnSync(process.execPath, ['--experimental-strip-types', 'scripts/review-queue.ts', type], {
     input: input === undefined ? undefined : JSON.stringify(input),
-    env: { ...process.env, BIGTECHCLUB_REVIEW_URL: baseURL, NODE_NO_WARNINGS: '1' },
+    env: { ...process.env, EVEREST_REVIEW_URL: baseURL, NODE_NO_WARNINGS: '1' },
     encoding: 'utf8', timeout: 10_000,
   });
   expect(result.error).toBeUndefined();

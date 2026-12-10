@@ -3,7 +3,7 @@ import { sendQueueOperation } from '../src/workspace/review/queue/client.ts';
 import { Operation, decode } from '../src/workspace/review/queue/protocol.ts';
 
 const help = `Usage: npm run review:queue -- <list|history|submit|withdraw|claimBatch|reportBatch|blockBatch>
-The Vite development server must be running. Set BIGTECHCLUB_REVIEW_URL for a different loopback port.
+The Vite development server must be running. Set EVEREST_REVIEW_URL for a different loopback port.
 JSON input on stdin
   list, history: no input. list shows the queued agent batches with their requests.
   submit: { submission } with explicit authorization "reviewer", "direct", or "proposal"
@@ -20,7 +20,7 @@ try {
     if (extra.length || !['list', 'history', 'submit', 'withdraw', 'claimBatch', 'reportBatch', 'blockBatch'].includes(type)) {
       throw new Error('Unknown command. Run with --help.');
     }
-    const base = new URL(process.env.BIGTECHCLUB_REVIEW_URL ?? 'http://localhost:5173');
+    const base = new URL(process.env.EVEREST_REVIEW_URL ?? 'http://localhost:5173');
     if (base.protocol !== 'http:' || !['localhost', '127.0.0.1', '[::1]'].includes(base.hostname) || base.username || base.password) {
       throw new Error('Use an HTTP loopback address for the development server.');
     }

@@ -57,7 +57,7 @@ export function candidatePreview(options: { root: string; directory: string; sta
       worktree, candidatePath(batch.id), String(port), join(directory, 'candidate-cache'), join(root, 'node_modules'),
     ], {
       cwd: worktree,
-      env: { ...process.env, BIGTECHCLUB_CANDIDATE: '1' },
+      env: { ...process.env, EVEREST_CANDIDATE: '1' },
       execArgv: ['--disable-warning=ExperimentalWarning', '--experimental-strip-types'],
       stdio: ['ignore', 'inherit', 'inherit', 'ipc'],
     });

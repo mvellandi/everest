@@ -11,7 +11,7 @@ const modes = [
 ] as const;
 const Mode = Schema.Literals(['light', 'dark', 'system']);
 const preference = '(prefers-color-scheme: dark)';
-const storageKey = 'bigtechclub-theme';
+const storageKey = 'everest-theme';
 
 export function savedTheme(): typeof Mode.Type {
   try {

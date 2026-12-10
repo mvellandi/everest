@@ -11,7 +11,7 @@ const checkout = join(import.meta.dirname, '..', '..');
 export type TemporaryRepository = { root: string; url: string; git: (...args: string[]) => string; close: () => Promise<void> };
 
 export async function temporaryRepository(port: number): Promise<TemporaryRepository> {
-  const directory = realpathSync(mkdtempSync(join(tmpdir(), 'bigtechclub-')));
+  const directory = realpathSync(mkdtempSync(join(tmpdir(), 'everest-')));
   const root = join(directory, 'repository');
   const files = execFileSync('git', ['ls-files', '-co', '--exclude-standard', '-z'], { cwd: checkout, encoding: 'utf8' })
     .split('\0').filter(file => file && !file.startsWith('docs/'));
@@ -21,10 +21,10 @@ export async function temporaryRepository(port: number): Promise<TemporaryReposi
   }
   const env: NodeJS.ProcessEnv = {
     ...process.env, HOME: join(directory, 'home'),
-    BIGTECHCLUB_TEST_INTEGRATION: '1',
+    EVEREST_TEST_INTEGRATION: '1',
     GIT_AUTHOR_NAME: 'Test', GIT_AUTHOR_EMAIL: 'test@example.invalid', GIT_COMMITTER_NAME: 'Test', GIT_COMMITTER_EMAIL: 'test@example.invalid',
   };
-  delete env.BIGTECHCLUB_TEST_QUEUE;
+  delete env.EVEREST_TEST_QUEUE;
   const git = (...args: string[]) => execFileSync('git', args, { cwd: root, encoding: 'utf8', env }).trim();
   git('init', '--quiet', '--initial-branch=main');
   git('add', '-A');

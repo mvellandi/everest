@@ -7,7 +7,7 @@ import { emailExports } from './src/email/export-plugin.tsx';
 
 const projectRoot = import.meta.dirname;
 // A candidate preview server (src/workspace/review/queue/dev-server.ts) runs without the queue and the DevTools server.
-const candidate = process.env.BIGTECHCLUB_CANDIDATE === '1';
+const candidate = process.env.EVEREST_CANDIDATE === '1';
 
 export default defineConfig(async ({ command, isPreview }) => ({
   base: './',
