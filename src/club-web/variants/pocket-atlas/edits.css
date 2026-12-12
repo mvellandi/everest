@@ -3,3 +3,6 @@
     color: #445a4b;
     font-style: italic
 }
+[data-variant="pocket-atlas"] .cluster .badge-secondary {
+    gap: 10px
+}
