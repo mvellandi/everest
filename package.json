@@ -10,6 +10,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "typecheck": "effect-tsgo tsc --noEmit -p tsconfig.json",
+    "typecheck:tsrs": "tsrs --noEmit -p tsconfig.json",
     "test": "vitest run",
     "test:previews": "playwright test",
     "test:previews:production": "playwright test --config playwright.production.config.ts",
@@ -38,6 +39,7 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-email": "^6.11.16",
+    "tsrs": "7.1.0-rc.3",
     "typescript": "^7.0.2",
     "vite": "^8.3.8",
     "vitest": "5.1.2"
