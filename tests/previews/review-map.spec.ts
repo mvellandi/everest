@@ -103,6 +103,22 @@ test('a page opens in place without a reload, and an edit stays visible after it
   expect(await pageFrame(page, berlin).locator('body').evaluate(() => (window as { marker?: boolean }).marker)).toBe(true);
 });
 
+test('space controls remain inside the inspector after an edit on the map', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 800 });
+  await openMap(page);
+  await open(page, berlin);
+  await selectMina(page, berlin);
+  await page.getByRole('navigation', { name: 'Element path' }).getByRole('button', { name: 'member-card (mina-rao)' }).click();
+  await (await paddingTop(page)).fill('41');
+  await waitForSettled(page);
+  const inspector = page.getByRole('region', { name: 'Inspector' });
+  const margin = inspector.getByRole('textbox', { name: 'Vertical margin' });
+  await expect(inspector.getByRole('button', { name: 'Reset space' })).toBeVisible();
+  const bounds = await inspector.boundingBox();
+  const fieldBounds = await margin.boundingBox();
+  expect(bounds && fieldBounds && fieldBounds.y + fieldBounds.height <= bounds.y + bounds.height).toBe(true);
+});
+
 test('Play uses the page, navigation clears the selection, and the tile shows its named page again', async ({ page }) => {
   await openMap(page);
   await open(page, berlin);

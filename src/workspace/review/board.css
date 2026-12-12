@@ -50,7 +50,7 @@ label { display: inline-flex; gap: .35rem; align-items: center; }
 
 .board[data-view="map"] { display: grid; grid-template-rows: auto auto minmax(0, 1fr); height: 100dvh; padding-bottom: 16px; }
 .board[data-view="map"] .board-body { align-items: stretch; grid-template-rows: minmax(0, 1fr); min-height: 0; }
-.board[data-view="map"] .panel { align-content: start; max-height: 100%; }
+.board[data-view="map"] .panel { align-content: start; grid-auto-rows: max-content; max-height: 100%; }
 @media (max-width: 900px) {
   .board[data-view="map"] { display: block; height: auto; }
   .board[data-view="map"] .board-body { grid-template-rows: 65dvh auto; }
