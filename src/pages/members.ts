@@ -9,6 +9,7 @@ import { MemberCard } from '../ui/content';
 import { icon } from '../ui/icon';
 import { backLink, buttonClass, buttonLink, emptyState, errorState, loadingGrid, pageIntro, routeLink } from '../ui/page';
 import { SelectField } from '../ui/select-field';
+import { CopySchema, type Copy } from './copy';
 
 const directoryRoute = clubRoute.subset(['members']);
 const profileRoute = clubRoute.subset(['member']);
@@ -16,7 +17,8 @@ const Filter = Schema.Literals(['place', 'specialty', 'interest']);
 type Filters = typeof directoryRoute.Type.search;
 const filterNames = ['place', 'specialty', 'interest'] as const;
 const anyOption = { value: 'all', label: 'Any' };
-const labels = { place: 'Location or region', specialty: 'Specialty', interest: 'Interest' };
+// Fixed page text is in src/pages/copy.ts, so a variant can replace it and the review board's Save text can edit it.
+const labels = (copy: Copy) => ({ place: copy.membersFilterPlace, specialty: copy.membersFilterSpecialty, interest: copy.membersFilterInterest });
 const MemberMessage = UiSchema.TaggedEnum({ Retry: {} });
 const DirectoryMessage = UiSchema.TaggedEnum({
   Retry: {},
@@ -38,7 +40,7 @@ function filterOptions(members: readonly typeof Member.Type[]) {
 
 export const DirectoryPage = Html.component({
   name: 'DirectoryPage',
-  props: Schema.Struct({ route: directoryRoute }),
+  props: Schema.Struct({ route: directoryRoute, copy: CopySchema }),
   model: Schema.Struct({}),
   message: DirectoryMessage,
   queries: { members: { query: GetMembers, args: () => ({}) } },
@@ -55,6 +57,7 @@ export const DirectoryPage = Html.component({
   },
   head: () => [Head.title('Member directory · Big Tech Club')],
   view: (h) => {
+    const { copy } = h.props;
     const members = h.queries.members;
     if (members._tag === 'Initial') return loadingGrid(h, 'Loading members', 6);
     if (members._tag === 'Failure') return errorState(h, DirectoryMessage.Retry());
@@ -72,17 +75,15 @@ export const DirectoryPage = Html.component({
     );
     return h.div(
       pageIntro(h, {
-        eyebrow: 'People make the club',
-        title: 'Member directory',
-        intro: 'Find practitioners by where they are based, the work they do, and the subjects they want to explore.',
+        eyebrow: copy.membersEyebrow, title: copy.membersTitle, intro: copy.membersIntro,
       }),
       h.div.class('filters').attrs({ 'data-review-id': 'directory-filters', role: 'group', 'aria-label': 'Member filters' }).children(
         filterNames.map(name => SelectField(h, {
           key: name,
-          props: { label: labels[name], name, value: filters[name] ?? 'all', options: options[name] },
+          props: { label: labels(copy)[name], name, value: filters[name] ?? 'all', options: options[name] },
           onEmit: { Changed: ({ value }) => DirectoryMessage.Filtered({ name, value }) },
         })),
-        h.button.class(buttonClass('outline')).disabled(!active.length).on('click', DirectoryMessage.Reset()).children('Reset filters'),
+        h.button.class(buttonClass('outline')).disabled(!active.length).on('click', DirectoryMessage.Reset()).children(copy.membersReset),
       ),
       h.div.class('results-meta').children(
         h.p.attr('role', 'status').children(h.strong(String(results.length)), results.length === 1 ? ' member' : ' members'),
@@ -92,8 +93,8 @@ export const DirectoryPage = Html.component({
         ? h.div.class('member-grid').attr('data-review-id', 'member-grid').children(results.map(member =>
           MemberCard(h, { key: member.slug, props: { member, filters } }),
         ))
-        : emptyState(h, 'directory-empty', 'No members on this trail', 'Try a wider region or remove one of the filters.', [
-          h.button.class(buttonClass('outline')).on('click', DirectoryMessage.Reset()).children('Reset all filters'),
+        : emptyState(h, 'directory-empty', copy.membersEmptyTitle, copy.membersEmptyText, [
+          h.button.class(buttonClass('outline')).on('click', DirectoryMessage.Reset()).children(copy.membersResetAll),
         ]),
     );
   },
@@ -105,7 +106,7 @@ const readingBySpecialty: Readonly<Record<string, string>> = {
 
 export const MemberPage = Html.component({
   name: 'MemberPage',
-  props: Schema.Struct({ route: profileRoute }),
+  props: Schema.Struct({ route: profileRoute, copy: CopySchema }),
   model: Schema.Struct({}),
   message: MemberMessage,
   queries: { member: { query: GetMember, args: ({ props }) => props.route.params, dropPrevious: true } },
@@ -114,6 +115,7 @@ export const MemberPage = Html.component({
   update: { Retry: ($) => $.run(retryMember.make($.props.route.params)) },
   head: ({ queries }) => [Head.title(`${queries.member._tag === 'Success' ? queries.member.value?.name ?? 'Member profile' : 'Member profile'} · Big Tech Club`)],
   view: (h) => {
+    const { copy } = h.props;
     const data = h.queries.member;
     if (data._tag === 'Initial') return loadingGrid(h, 'Loading member profile');
     if (data._tag === 'Failure') return errorState(h, MemberMessage.Retry());
@@ -126,33 +128,33 @@ export const MemberPage = Html.component({
     const search: Filters = h.props.route.search;
     const directory = clubRoute.print(clubRoute.members({ search })).replace(/^#/, '');
     return h.div.class('narrow').children(
-      backLink(h, directory, 'Member directory'),
+      backLink(h, directory, copy.membersTitle),
       h.section.class('profile').attrs({ 'data-review-id': 'member-profile', 'data-review-key': member.slug }).children(
         h.div(
           pageIntro(h, { eyebrow: `${member.city} · ${member.region}`, title: member.name, intro: member.focus }),
           h.dl.class('profile-details').children(
-            h.div(h.dt('Ask me about'), h.dd(member.specialty)),
-            h.div(h.dt('Exploring now'), h.dd(member.exploring)),
-            h.div(h.dt('Club interest'), h.dd(member.interest)),
+            h.div(h.dt(copy.memberAskAbout), h.dd(member.specialty)),
+            h.div(h.dt(copy.memberExploring), h.dd(member.exploring)),
+            h.div(h.dt(copy.memberClubInterest), h.dd(member.interest)),
           ),
         ),
         h.span.class('avatar').attr('aria-hidden', 'true').children(member.initials),
       ),
       h.section.class('section rule').attrs({ 'data-review-id': 'member-links', 'data-review-key': member.slug }).children(
         h.p.class('eyebrow').children(`Selected by ${member.name.split(' ')[0]}`),
-        h.h2('Useful places to go next'),
+        h.h2(copy.memberNextTitle),
         h.div.class('link-list').children(
           member.links.map(({ url, label }) => h.a.attrs({ href: url, target: '_blank', rel: 'noreferrer' })
             .children(h.span(`${label} · example`), icon(h, ArrowUpRight))),
           routeLink(h, `/book/${readingBySpecialty[member.specialty] ?? 'frame'}`).children(
-            h.span.class('cluster').children(icon(h, BookOpen), 'Recommended chapter'), icon(h, ArrowUpRight),
+            h.span.class('cluster').children(icon(h, BookOpen), copy.memberRecommended), icon(h, ArrowUpRight),
           ),
           h.a.attr('href', clubRoute.members.href({ search: { place: member.city } })).children(
             h.span.class('cluster').children(icon(h, Users), `More members in ${member.city}`), icon(h, ArrowUpRight),
           ),
         ),
       ),
-      h.p.class('fine section').children(icon(h, MapPin), ' Member locations are approximate. Members choose which links to publish.'),
+      h.p.class('fine section').children(icon(h, MapPin), copy.memberLocationsNote),
     );
   },
 });

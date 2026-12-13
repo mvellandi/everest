@@ -60,9 +60,9 @@ export const ClubWeb = Html.component({
         case 'book':
         case 'chapter':
         case 'landscape':
-        case 'printEdition': return Book(h, { key: path, props: { route }, fallback });
-        case 'members': return Directory(h, { props: { route }, fallback });
-        case 'member': return Member(h, { key: path, props: { route }, fallback });
+        case 'printEdition': return Book(h, { key: path, props: { route, copy }, fallback });
+        case 'members': return Directory(h, { props: { route, copy }, fallback });
+        case 'member': return Member(h, { key: path, props: { route, copy }, fallback });
         case 'live': return Live(h, { props: { copy }, fallback });
         case 'contribute': return Contribute(h, { props: { format: route.search.format ?? 'segment' }, fallback });
         case 'mission': return Mission(h, { props: { copy }, fallback });
