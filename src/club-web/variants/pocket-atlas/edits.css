@@ -6,3 +6,9 @@
 [data-variant="pocket-atlas"] .cluster .badge-secondary {
     gap: 10px
 }
+[data-variant="pocket-atlas"] .page-heading .intro {
+    max-width: none
+}
+[data-variant="pocket-atlas"] .narrow > section.section.rule:nth-of-type(1) > p.intro {
+    max-width: none
+}
