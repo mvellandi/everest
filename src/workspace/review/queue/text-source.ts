@@ -5,6 +5,9 @@
 //   own       the text is in each selected variant's own files.
 //   shared    one edit to the shared file. It also changes every other variant that shows the shared text.
 //   override  the shared text has a copy key: each selected variant gets the key in its copy.ts.
+//   data      the text is shared data (a file under src/data/, for example fixture JSON): one edit replaces each
+//             exact occurrence in that file, and every variant changes. Data is content, not a variant's design,
+//             so it has no per-variant option (user decision of 2026-12-13).
 //   request   no exact edit fits; an agent must do it (Request change).
 import { existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { basename, join, relative, sep } from 'node:path';
@@ -50,8 +53,8 @@ function appVariants(root: string, app: string) {
   return existsSync(directory) ? readdirSync(directory, { withFileTypes: true }).filter(entry => entry.isDirectory()).map(entry => entry.name).sort() : [];
 }
 
-/** The one literal of the text that the variant sees. Throws with a reason when there is none or more than one. */
-function locate(root: string, app: string, variant: string, before: string): Location {
+/** Every literal of the text that the variant sees: in its own directory, and in the shared source. */
+function visible(root: string, app: string, variant: string, before: string) {
   const src = join(root, 'src');
   const own = join(src, appDirectory(app), 'variants', variant) + sep;
   const matches = sourceFiles(src)
@@ -61,14 +64,30 @@ function locate(root: string, app: string, variant: string, before: string): Loc
       return spellings(before).flatMap(({ quote, literal }) =>
         Array.from({ length: count(source, literal) }, () => ({ file, source, quote, literal })));
     });
-  const mine = matches.filter(match => match.file.startsWith(own));
-  const chosen = mine.length ? mine : matches;
+  return { own: matches.filter(match => match.file.startsWith(own)), shared: matches.filter(match => !match.file.startsWith(own)) };
+}
+
+/** The one literal of the text that the variant sees. Throws with a reason when there is none or more than one. */
+function locate(root: string, app: string, variant: string, before: string): Location {
+  const { own: mine, shared } = visible(root, app, variant, before);
+  const chosen = mine.length ? mine : shared;
   if (chosen.length === 0) throw new QueueError(`"${before}" is not a string literal in src/.`, 409);
   if (chosen.length > 1) {
     const files = [...new Set(chosen.map(match => relative(root, match.file)))].join(', ');
     throw new QueueError(`"${before}" occurs ${chosen.length} times (${files}).`, 409);
   }
   return { variant, match: chosen[0], own: mine.length > 0 };
+}
+
+const dataDirectory = join('src', 'data') + sep;
+
+/** The shared data file of the text, with the number of its occurrences, when no selected variant has its own copy. */
+function dataOf(root: string, edit: Pick<TextEdit, 'app' | 'variants' | 'before'>) {
+  const seen = edit.variants.map(variant => visible(root, edit.app, variant, edit.before));
+  if (seen.some(entry => entry.own.length > 0 || entry.shared.length === 0)) return null;
+  const files = [...new Set(seen.flatMap(entry => entry.shared.map(match => relative(root, match.file))))];
+  if (files.length !== 1 || !files[0]!.startsWith(dataDirectory)) return null;
+  return { path: files[0]!, file: join(root, files[0]!), places: seen[0]!.shared.length };
 }
 
 const overridesStart = 'export const copy: CopyOverrides = {\n';
@@ -104,6 +123,13 @@ const reasonOf = (error: unknown) => error instanceof Error ? error.message : St
 export function planText(root: string, edit: Pick<TextEdit, 'app' | 'variants' | 'before'>): TextOption[] {
   const option = (handling: TextOption['handling'], files: string[], variants: readonly string[], reason: string | null = null) =>
     ({ handling, files, variants: [...variants], reason });
+  const data = dataOf(root, edit);
+  if (data) {
+    // Every variant that has no own copy of the text shows the shared data.
+    const changed = appVariants(root, edit.app).filter(variant => visible(root, edit.app, variant, edit.before).own.length === 0);
+    const places = data.places > 1 ? ` (${data.places} places)` : '';
+    return [option('data', [data.path], changed, `The text is shared data in ${data.path}${places}, so it changes in every variant.`)];
+  }
   let locations: Location[];
   try {
     locations = edit.variants.map(variant => locate(root, edit.app, variant, edit.before));
@@ -144,6 +170,12 @@ export function textWrites(root: string, edit: TextEdit): { writes: Write[]; sco
   const options = planText(root, edit);
   if (!options.some(option => option.handling === edit.handling)) {
     throw new QueueError(options.find(option => option.handling === 'request')?.reason ?? 'The text cannot be saved this way now.', 409);
+  }
+  if (edit.handling === 'data') {
+    const data = dataOf(root, edit)!;
+    let content = readFileSync(data.file, 'utf8');
+    for (const { quote, literal } of spellings(edit.before)) content = content.split(literal).join(spell(edit.after, quote));
+    return { writes: [{ file: data.file, path: data.path, content }], scope: 'shared' };
   }
   const locations = edit.variants.map(variant => locate(root, edit.app, variant, edit.before));
   const own = locations.filter(location => location.own);

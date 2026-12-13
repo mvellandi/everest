@@ -21,7 +21,7 @@ function checkout(files: Record<string, string>) {
   return root;
 }
 const read = (root: string, path: string) => readFileSync(join(root, path), 'utf8');
-const edit = (selected: string[], before: string, handling: 'own' | 'shared' | 'override', after = 'New') =>
+const edit = (selected: string[], before: string, handling: 'own' | 'shared' | 'override' | 'data', after = 'New') =>
   ({ app: 'Club Web', variants: selected as [string, ...string[]], before, after, handling });
 
 test('text in each variant own file: one edit per variant, and the own file wins over a shared one', () => {
@@ -41,20 +41,27 @@ test('text in each variant own file: one edit per variant, and the own file wins
   expect(read(root, 'src/pages/home.ts')).toBe("h.h1('Field notes')");
 });
 
-test('shared text in every variant that shows it: one edit to the shared file', () => {
+test('shared data: one option that edits every occurrence in the data file and changes every variant', () => {
   const root = checkout({ 'src/data/fixtures/book.json': '{ "description": "Follow one assistant." }', 'src/workspace/note.ts': "'Follow one assistant.'" });
-  const plan = planText(root, edit(variants, 'Follow one assistant.', 'shared'));
-  expect(plan).toEqual([{ handling: 'shared', files: ['src/data/fixtures/book.json'], variants, reason: null }]);
-  expect(saveText(root, edit(variants, 'Follow one assistant.', 'shared', 'Follow "a" helper.'))).toEqual(['src/data/fixtures/book.json']);
+  const reason = 'The text is shared data in src/data/fixtures/book.json, so it changes in every variant.';
+  expect(planText(root, edit(['field-quest'], 'Follow one assistant.', 'data')))
+    .toEqual([{ handling: 'data', files: ['src/data/fixtures/book.json'], variants, reason }]);
+  expect(() => textWrites(root, edit(['field-quest'], 'Follow one assistant.', 'override'))).toThrow(/cannot be saved this way/);
+  expect(textWrites(root, edit(['field-quest'], 'Follow one assistant.', 'data')).scope).toBe('shared');
+  expect(saveText(root, edit(['field-quest'], 'Follow one assistant.', 'data', 'Follow "a" helper.'))).toEqual(['src/data/fixtures/book.json']);
   expect(read(root, 'src/data/fixtures/book.json')).toBe('{ "description": "Follow \\"a\\" helper." }');
 });
 
-test('shared text without a copy key in some variants: Request change first, the shared edit names the others', () => {
-  const root = checkout({ 'src/data/fixtures/book.json': '{ "description": "Follow one assistant." }' });
-  const [first, second] = planText(root, edit(['field-quest', 'pocket-atlas'], 'Follow one assistant.', 'shared'));
-  expect(first).toMatchObject({ handling: 'request', reason: expect.stringContaining('reading-room') });
-  expect(second).toEqual({ handling: 'shared', files: ['src/data/fixtures/book.json'], variants, reason: null });
-  expect(() => textWrites(root, edit(['field-quest'], 'Follow one assistant.', 'override'))).toThrow(/reading-room also show/);
+test('shared data with the text in several places: every place changes; a text that is also elsewhere is not data', () => {
+  const root = checkout({ 'src/data/fixtures/program.json': '{ "live": { "title": "Show your work?" }, "archive": [{ "title": "Show your work?" }] }' });
+  const [plan] = planText(root, edit(['field-quest'], 'Show your work?', 'data'));
+  expect(plan).toMatchObject({ handling: 'data', reason: expect.stringContaining('(2 places)') });
+  saveText(root, edit(['field-quest'], 'Show your work?', 'data', 'Show the steps?'));
+  expect(read(root, 'src/data/fixtures/program.json')).toBe('{ "live": { "title": "Show the steps?" }, "archive": [{ "title": "Show the steps?" }] }');
+  const mixed = checkout({ 'src/data/fixtures/book.json': '{ "title": "Atlas" }', 'src/pages/book.ts': "h.h1('Atlas')" });
+  expect(planText(mixed, edit(['field-quest'], 'Atlas', 'data'))[0]).toMatchObject({ handling: 'request' });
+  const own = checkout({ 'src/data/fixtures/book.json': '{ "title": "Atlas" }', 'src/club-web/variants/field-quest/home.ts': "h.h1('Atlas')" });
+  expect(planText(own, edit(['field-quest'], 'Atlas', 'own'))[0]).toMatchObject({ handling: 'own' });
 });
 
 test('shared copy text in some variants: overrides in their copy.ts; a variant that overrides the key is not affected', () => {

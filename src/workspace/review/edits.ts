@@ -58,7 +58,7 @@ export function editInput(model: Board): EditInput | string {
     })),
     texts: texts.map(group => ({
       app: model.app, variants: group.variants as [string, ...string[]], before: group.before, after: group.after,
-      handling: group.chosen!.handling as 'own' | 'shared' | 'override',
+      handling: group.chosen!.handling as 'own' | 'shared' | 'override' | 'data',
     })),
   };
   try {

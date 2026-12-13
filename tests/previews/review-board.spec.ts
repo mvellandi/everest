@@ -817,7 +817,7 @@ test('the Text field drafts one change per selected variant, and Changes shows h
   await expect(details(quest)).toHaveText(source.quest!);
 });
 
-test('All variants finds the same text in a variant with another structure, and a shared text saves as one edit', async ({ page }) => {
+test('All variants finds the same text in a variant with another structure, and a shared data text saves as one edit for every variant', async ({ page }) => {
   await page.goto('/review/?variants=field-quest,pocket-atlas,reading-room&width=390&path=/book');
   const quest = frame(page, 'Field Quest');
   const room = frame(page, 'Reading Room');
@@ -846,19 +846,15 @@ test('All variants finds the same text in a variant with another structure, and 
   await expect(status(page)).toHaveText('The test queue does not save edits.');
   await expect(status(page)).toHaveAttribute('data-tone', 'error');
 
-  // One variant only: the shared file would also change the others, so an agent is the default.
+  // One variant only: the text is shared data, which is the same in every variant, so Save edits the data and says so.
   await group.getByRole('button', { name: `Remove text change ${intro}` }).click();
   await inspector.getByRole('button', { name: 'This variant' }).click();
   await inspector.getByRole('textbox', { name: 'Text', exact: true }).fill(`${intro} Now.`);
   await waitForSettled(page);
-  const row = changes.getByRole('group', { name: `Text ${intro}` }).first();
-  await expect(row).toContainText('Needs an agent');
-  await openRow(row);
-  await row.getByRole('button', { name: /^Edit the shared file instead \(also changes Pocket Atlas and Reading Room\)$/ }).click();
-  await waitForSettled(page);
   await edits(page, 'Field Quest');
   const saved = changes.getByRole('group', { name: 'Edits' }).getByRole('group', { name: `Text ${intro}` });
-  await expect(saved).toContainText('Also changes Pocket Atlas and Reading Room.');
+  await expect(saved).toContainText('The text is shared data in src/data/fixtures/book.json, so it changes in every variant. Saves to src/data/fixtures/book.json. Changes Field Quest, Pocket Atlas, and Reading Room.');
+  await expect(saved.getByRole('button', { name: /instead/ })).toHaveCount(0);
   await expect(changes.getByRole('button', { name: 'Save edits' })).toBeVisible();
 });
 

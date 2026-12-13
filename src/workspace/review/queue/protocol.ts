@@ -64,7 +64,7 @@ export function requestJob(submission: Submission) {
   return { kind, scope };
 }
 /** How a Save changes a text (text-source.ts). `request` means no exact edit fits: an agent must do it. */
-export const TextHandling = Schema.Literals(['own', 'shared', 'override', 'request']);
+export const TextHandling = Schema.Literals(['own', 'shared', 'override', 'data', 'request']);
 /** One way to save a text: the files it writes and every variant whose text it changes. */
 export const TextOption = Schema.Struct({
   handling: TextHandling, files: Schema.Array(Schema.String), variants: Schema.Array(NonEmpty), reason: Schema.NullOr(Schema.String),
@@ -73,7 +73,7 @@ export type TextOption = typeof TextOption.Type;
 /** A text edit from the board's Changes section: one text in the selected variants, saved one way. */
 export const TextEdit = Schema.Struct({
   app: NonEmpty, variants: Schema.NonEmptyArray(NonEmpty), before: NonEmpty, after: NonEmpty,
-  handling: Schema.Literals(['own', 'shared', 'override']),
+  handling: Schema.Literals(['own', 'shared', 'override', 'data']),
 });
 export type TextEdit = typeof TextEdit.Type;
 /** One style draft that Save writes to the variant's edits.css (edit-source.ts). `rule` has no variant prefix. */

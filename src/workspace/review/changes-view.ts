@@ -79,6 +79,7 @@ function planLine(model: Board, option: TextOption, selected: readonly string[])
     case 'shared': return `Saves to ${option.files.join(', ')}. Changes ${variantNames(model, option.variants)}.`
       + (others.length ? ` Also changes ${variantNames(model, others)}.` : '');
     case 'override': return `Saves overrides to ${option.files.join(', ')}. Only ${variantNames(model, option.variants)} change.`;
+    case 'data': return `${option.reason ?? 'The text is shared data.'} Saves to ${option.files.join(', ')}. Changes ${variantNames(model, option.variants)}.`;
     case 'request': return `Needs an agent: ${option.reason ?? 'no exact edit fits.'}`;
   }
 }
@@ -89,6 +90,7 @@ function alternativeLabel(model: Board, option: TextOption, selected: readonly s
     case 'shared': return others.length ? `Edit the shared file instead (also changes ${variantNames(model, others)})` : 'Edit the shared file instead';
     case 'override': return 'Change only the selected variants';
     case 'own': return 'Edit the variant files';
+    case 'data': return 'Edit the shared data';
     case 'request': return 'Ask an agent instead';
   }
 }
