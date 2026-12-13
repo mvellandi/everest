@@ -7,14 +7,14 @@ import {
   BetweenHorizontalStart, BetweenVerticalStart, Bold, Boxes, ChevronsRightLeft, CornerLeftUp, Droplet, FoldHorizontal, FoldVertical, Italic, LayoutGrid,
   LetterText, Maximize, Monitor, MousePointer2, MousePointer2Off, MousePointerClick, MoveHorizontal, ScanLine, PanelBottomDashed, PanelLeftDashed,
   PanelLeftRightDashed, PanelRightDashed, PanelTopBottomDashed, PanelTopDashed, RotateCcw, Ruler, Scan, Smartphone, Square,
-  SquareDashed, SquareRoundCorner, Strikethrough, Tablet, Underline, UnfoldHorizontal, UnfoldVertical, Weight, WrapText, type IconNode,
+  SquareDashed, SquareRoundCorner, Strikethrough, Tablet, Tags, Underline, UnfoldHorizontal, UnfoldVertical, Weight, WrapText, type IconNode,
 } from 'lucide';
 import { icon } from '../../ui/icon';
 import { findChange, interactionsOf, sourceValue, targetsOf, valuesFor, type Selected } from './board-state';
 import { Message } from './board-message';
 import { Interaction, interactionLabel, mediaOptions } from './change-set';
 import { editableProperties } from './properties';
-import { placeOf, selectorFor } from './selection';
+import { placeOf, selectorFor, type Instances } from './selection';
 import { textField } from './text-field';
 import { variantChoice } from './variant-choice';
 import {
@@ -34,7 +34,7 @@ function targetSection(c: Ctx, variantName: string) {
   const { h, model, selected } = c;
   const { identity } = selected;
   const { scope } = model;
-  const count = scope.instances === 'all' ? selected.matchingCount : 1;
+  const count = reachOf(selected, scope.instances);
   const selectedSelector = selectorFor(identity, 'one');
   return h.section.class('group target').attr('aria-label', 'Target').children(
     h.p.class('summary').children(
@@ -52,9 +52,13 @@ function targetSection(c: Ctx, variantName: string) {
     textField(c),
     h.div.class('row').children(
       variantChoice(c),
-      // A keyed component offers its other instances. Another element offers the elements at its place in similar siblings.
-      (identity.reviewKey || selected.matchingCount > 1)
-        && instancesChoice(c, identity.reviewKey ? `Every ${identity.reviewId}` : 'Every similar element'),
+      // A keyed component offers its other instances. Another element offers the elements at its place in similar
+      // siblings, and every element of its class on the page when the class reaches more elements.
+      (identity.reviewKey || selected.matchingCount > 1 || offersClass(selected))
+        && instancesChoice(c, {
+          every: identity.reviewKey || selected.matchingCount > 1 ? identity.reviewKey ? `Every ${identity.reviewId}` : 'Every similar element' : null,
+          classed: offersClass(selected) ? classLabel([selected]) : null,
+        }),
       widthsChoice(c),
       selected.states.length > 0 && iconChoices(c, {
         id: 'interaction', label: 'State', value: scope.interaction,
@@ -65,15 +69,31 @@ function targetSection(c: Ctx, variantName: string) {
   );
 }
 
-function instancesChoice(c: Ctx, every: string) {
+/** How many elements a change to the target reaches in the scope. */
+const reachOf = (target: Selected, instances: Instances) =>
+  instances === 'one' ? 1 : instances === 'all' ? target.matchingCount : target.classCount;
+
+/** The class scope is useful when the element's class reaches more elements than its similar elements do. */
+const offersClass = (target: Selected) => target.identity.classed !== null && target.classCount > target.matchingCount;
+
+/** The class scope's name: `Every p.intro on this page`, or a general name for elements of several classes. */
+function classLabel(targets: readonly Selected[]) {
+  const classes = [...new Set(targets.map(target => target.identity.classed?.split(' ').slice(1).join(' ')).filter(Boolean))];
+  return classes.length === 1 ? `Every ${classes[0]} on this page` : 'Every element of the same classes on this page';
+}
+
+/** `every` and `classed` name the all scope and the class scope. Null leaves a choice out. */
+function instancesChoice(c: Ctx, options: { every: string | null; classed: string | null }) {
   const { scope } = c.model;
+  const scopes = ['one', 'all', 'class'] as const;
   return iconChoices(c, {
     id: 'instances', label: 'Elements', value: scope.instances,
     choices: [
       { value: 'one', label: 'This element only', icon: Square },
-      { value: 'all', label: every, icon: Boxes },
+      ...options.every ? [{ value: 'all', label: options.every, icon: Boxes }] : [],
+      ...options.classed ? [{ value: 'class', label: options.classed, icon: Tags }] : [],
     ],
-    choose: value => Message.ScopeChanged({ scope: { ...scope, instances: value === 'all' ? 'all' : 'one' } }),
+    choose: value => Message.ScopeChanged({ scope: { ...scope, instances: scopes.find(entry => entry === value) ?? 'one' } }),
   });
 }
 
@@ -579,17 +599,20 @@ function groupInspector(c: Ctx, variantName: string) {
   const labels = chipLabels(targets);
   targets.forEach((target, index) => {
     const key = selectorFor(target.identity, scope.instances);
-    const count = scope.instances === 'all' && (target.identity.reviewKey || target.identity.similar) ? target.matchingCount : 1;
-    if (!chips.has(key)) chips.set(key, { label: labels[index], title: target.crumbs.map(crumb => crumb.label).join(' › '), count });
+    if (!chips.has(key)) chips.set(key, { label: labels[index], title: target.crumbs.map(crumb => crumb.label).join(' › '), count: reachOf(target, scope.instances) });
   });
   const affected = [...chips.values()].reduce((sum, chip) => sum + chip.count, 0);
   const repeated = targets.some(target => target.identity.reviewKey || target.matchingCount > 1);
+  const classed = targets.some(offersClass) ? classLabel(targets) : null;
   return h.section.class('inspector').attr('aria-label', 'Inspector').children(
     h.section.class('group target').attr('aria-label', 'Target').children(
       h.p.class('summary').children(h.strong(`${affected} elements`), h.span(` in ${variantName}`)),
       h.ul.class('picked').attr('aria-label', 'Selected elements').children([...chips].map(([key, chip]) =>
         h.li.key(key).attr('title', chip.title).children(chip.label, chip.count > 1 && h.span.class('times').children(` × ${chip.count}`)))),
-      h.div.class('row').children(repeated && instancesChoice(c, 'Every similar element'), widthsChoice(c)),
+      h.div.class('row').children(
+        (repeated || classed) && instancesChoice(c, { every: repeated ? 'Every similar element' : null, classed }),
+        widthsChoice(c),
+      ),
     ),
     layoutSection(c),
     spaceSection(c),

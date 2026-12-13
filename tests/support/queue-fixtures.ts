@@ -13,7 +13,7 @@ export const styleSubmission: Submission = {
     viewport: { width: 390, height: 844 }, scope: { instances: 'one', media: '(max-width: 480px)', interaction: 'base' }, action: null,
     style: { property: 'padding-top', before: '16px', after: '28px' }, text: null, note: null, group: null,
     element: {
-      reviewId: 'member-card', reviewKey: 'mina-rao', anchor: '[data-review-id="member-card"]', path: '', similar: null,
+      reviewId: 'member-card', reviewKey: 'mina-rao', anchor: '[data-review-id="member-card"]', path: '', similar: null, classed: null,
       selector: '[data-review-id="member-card"][data-review-key="mina-rao"]', rule: '.directory .member-card:nth-of-type(1)', label: 'member-card (mina-rao)', text: 'Mina Rao',
       source: { component: 'MemberCard', instancePath: '/ClubWeb/DirectoryPage[]/MemberCard[mina-rao]', file: null, line: null },
       state: null,

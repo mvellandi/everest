@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // The class selector that Save writes to edits.css: short, no review attributes, and exactly the selected elements.
 import { expect, test } from 'vitest';
-import { ruleFor } from '../../src/workspace/review/selection.ts';
+import { identify, ruleFor, sameElement, selectorFor } from '../../src/workspace/review/selection.ts';
 
 function page(html: string) {
   document.body.innerHTML = `<div id="root" class="field-quest"><main data-route-id="book">${html}</main></div>`;
@@ -27,4 +27,17 @@ test('an element without classes uses its tag in the nearest page part', () => {
   const find = page('<article class="post"><p>Text</p></article><p>Other</p>');
   const [text] = find('.post p');
   expect(ruleFor(text, [text])).toBe('.post p');
+});
+
+test('the class scope covers every element of the tag and classes on the page, across component anchors', () => {
+  const find = page(`<header class="page-heading"><p class="intro">Top</p></header>
+    <article data-review-id="card"><p class="intro">Card</p></article><p>Plain</p>`);
+  const [top, card] = find('p.intro').map(identify);
+  expect(top.classed).toBe('main p.intro');
+  expect(selectorFor(top, 'class')).toBe('main p.intro');
+  expect(sameElement(top, card, 'class')).toBe(true);
+  expect(sameElement(top, card, 'all')).toBe(false);
+  const [plain] = find('main > p').map(identify);
+  expect(plain.classed).toBeNull();
+  expect(selectorFor(plain, 'class')).toBe(selectorFor(plain, 'one'));
 });

@@ -6,7 +6,7 @@ const change = (interaction: Change['scope']['interaction'], after: string): Cha
   id: interaction, updatedAt: '2026-12-02T10:00:00Z', app: 'Club Web', variant: 'pocket-atlas', variantName: 'Pocket Atlas',
   routeId: 'home', path: '/', url: '/club-web/#/', scenario: null, viewport: { width: 390, height: 844 },
   element: {
-    reviewId: null, reviewKey: null, anchor: 'main', path: 'div > a.button', similar: null, label: 'main › a.button',
+    reviewId: null, reviewKey: null, anchor: 'main', path: 'div > a.button', similar: null, classed: null, label: 'main › a.button',
     selector: 'main > div > a.button', rule: '.hero a.button', text: 'Explore the landscape', source: null, state: null,
   },
   scope: { instances: 'one', media: '', interaction }, action: null,

@@ -303,6 +303,41 @@ test('Every similar element edits the element at the same place in each Mission 
   await expect(inspector.getByRole('button', { name: '3 elements in Field Quest' })).toBeVisible();
 });
 
+test('Every p.intro on this page edits the paragraphs of one class, also where they have no similar elements', async ({ page }) => {
+  await page.goto(`${board}&path=%2Fmission`);
+  const quest = frame(page, 'Field Quest');
+  const intros = quest.locator('main p.intro');
+  await expect(intros).toHaveCount(4);
+  const inspector = page.getByRole('region', { name: 'Inspector' });
+  const weights = () => intros.evaluateAll(nodes => nodes.map(node => Number(getComputedStyle(node).fontWeight) >= 600));
+
+  // The paragraph under the page title has no similar elements. Its class reaches the 3 section paragraphs too.
+  await page.getByRole('button', { name: 'Select element' }).click();
+  await quest.locator('header.page-heading p.intro').click({ force: true });
+  await waitForSettled(page);
+  await expect(inspector.getByRole('button', { name: 'Every similar element' })).toHaveCount(0);
+  await inspector.getByRole('button', { name: 'Every p.intro on this page' }).click();
+  await waitForSettled(page);
+  await expect(inspector.getByRole('button', { name: '4 elements in Field Quest' })).toBeVisible();
+  await expect(quest.locator('[data-review-selected]')).toHaveCount(4);
+
+  await inspector.getByRole('region', { name: 'Text', exact: true }).getByRole('button', { name: 'Bold' }).click();
+  await waitForSettled(page);
+  await expect.poll(weights).toEqual([true, true, true, true]);
+  await expect((await edits(page, 'Field Quest')).getByText('every p.intro on the page').first()).toBeAttached();
+  const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('review-board:changes') ?? '[]')
+    .map(({ element, scope }: { element: { selector: string; rule: string }; scope: { instances: string } }) => [element.selector, element.rule, scope.instances]));
+  expect(stored).toEqual([['main p.intro', '.narrow .intro', 'class']]);
+
+  // A section paragraph finds the same edit in the class scope.
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Select element' }).click();
+  await quest.locator('.narrow > section.section > p.intro').nth(1).click({ force: true });
+  await waitForSettled(page);
+  await expect(inspector.getByRole('button', { name: 'Every similar element' })).toBeVisible();
+  await expect(inspector.getByRole('button', { name: '4 elements in Field Quest' })).toBeVisible();
+});
+
 test('the Text section appears only for an element with its own text, and icons have tooltips', async ({ page }) => {
   await page.goto(board);
   await selectMembersTrail(page);

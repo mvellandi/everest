@@ -13,10 +13,16 @@ export interface ElementIdentity {
    * `:nth-of-type()` of the nearest step whose parent has more siblings like it. Null when no step repeats.
    */
   similar: string | null;
+  /**
+   * The selector of every element on the page with the element's tag and classes, for example `main p.intro`. The
+   * page is `main`, or `body` outside it. Null when the element has no class.
+   */
+  classed: string | null;
   label: string;
 }
 
-export type Instances = 'one' | 'all';
+/** The elements of a change: this one, every instance or similar element (`all`), or every element of its class. */
+export type Instances = 'one' | 'all' | 'class';
 
 const attribute = (name: string, value: string) => `[${name}="${CSS.escape(value)}"]`;
 const plainClass = /^[a-z][\w-]*$/i;
@@ -58,21 +64,24 @@ export function identify(element: Element): ElementIdentity {
   const steps = nodes.map(step);
   const repeated = nodes.findLastIndex(repeats);
   const reviewId = anchor.getAttribute('data-review-id');
+  const own = baseStep(element);
   return {
     reviewId,
     reviewKey: anchor.getAttribute('data-review-key'),
     anchor: reviewId ? attribute('data-review-id', reviewId) : anchor.localName,
     path: steps.join(' > '),
     similar: repeated < 0 ? null : steps.map((entry, index) => index === repeated ? baseStep(nodes[index]) : entry).join(' > '),
+    classed: own.includes('.') ? `${element.closest('main') ? 'main' : 'body'} ${own}` : null,
     label: element === anchor ? describe(anchor) : `${describe(anchor)} › ${describe(element)}`,
   };
 }
 
 /**
  * `all` matches every instance of a keyed component (the anchor without its key). Without a key, it matches every
- * similar element (`similar`).
+ * similar element (`similar`). `class` matches every element of the element's tag and classes on the page.
  */
-export function selectorFor(identity: ElementIdentity, instances: Instances) {
+export function selectorFor(identity: ElementIdentity, instances: Instances): string {
+  if (instances === 'class') return identity.classed ?? selectorFor(identity, 'one');
   const key = instances === 'one' && identity.reviewKey ? attribute('data-review-key', identity.reviewKey) : '';
   const base = identity.anchor + key;
   const path = instances === 'all' && !identity.reviewKey ? identity.similar ?? identity.path : identity.path;
@@ -92,8 +101,10 @@ export function placeOf(identity: ElementIdentity) {
 
 /** Whether a recorded element is the identity's element, or covers it in the all-instances scope. */
 export function sameElement(element: ElementIdentity, identity: ElementIdentity, instances: Instances) {
+  // The class scope crosses component anchors: it covers every element of the class on the page.
+  if (instances === 'class' && element.classed !== null && element.classed === identity.classed) return true;
   if (element.anchor !== identity.anchor) return false;
-  if (element.path === identity.path) return instances === 'all' || element.reviewKey === identity.reviewKey;
+  if (element.path === identity.path) return instances !== 'one' || element.reviewKey === identity.reviewKey;
   return instances === 'all' && !element.reviewKey && element.similar !== null && element.similar === identity.similar;
 }
 

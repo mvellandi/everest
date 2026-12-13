@@ -12,6 +12,8 @@ export const Identity = Schema.Struct({
   path: Schema.String,
   /** The path of every similar element (selection.ts). A record from before it has none. */
   similar: NullableString.pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+  /** The selector of every element of its class on the page (selection.ts). A record from before it has none. */
+  classed: NullableString.pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
   label: Schema.String,
 });
 
@@ -41,7 +43,7 @@ const statePseudo: Record<ForcedState, string> = { hover: ':hover', focus: ':foc
 const stateTarget: Record<ForcedState, string> = { hover: forceAttribute.hover, focus: forceAttribute.focus, pressed: forceAttribute.active };
 
 export const Scope = Schema.Struct({
-  instances: Schema.Literals(['one', 'all']),
+  instances: Schema.Literals(['one', 'all', 'class']),
   media: Schema.String,
   /** Changes recorded before interaction states existed have no value. They style the base state. */
   interaction: Interaction.pipe(Schema.withDecodingDefaultKey(Effect.succeed('base' as const))),

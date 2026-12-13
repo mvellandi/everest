@@ -21,7 +21,8 @@ type Edits = ReturnType<typeof editsOf>;
 
 function scopeText(change: Change) {
   const every = change.element.reviewKey ? ` · every ${change.element.reviewId}` : change.element.similar ? ' · every similar element' : '';
-  return (change.scope.instances === 'all' ? every : '')
+  const classed = change.element.classed ? ` · every ${change.element.classed.split(' ').slice(1).join(' ')} on the page` : '';
+  return (change.scope.instances === 'all' ? every : change.scope.instances === 'class' ? classed : '')
     + (change.scope.media ? ` · ${mediaLabel(change.scope.media)}` : '')
     + (change.scope.interaction === 'base' ? '' : ` · ${interactionLabel(change.scope.interaction).toLowerCase()}`)
     + (change.action ? ` · ${change.action.label}` : '');

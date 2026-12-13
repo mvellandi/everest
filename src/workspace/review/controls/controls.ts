@@ -31,7 +31,7 @@ function readTarget(model: Board, target: Selected, property: string) {
     value: change?.style?.after ?? before,
     keyword: change?.style?.after ?? sourceValue(values, property),
     changed: Boolean(change),
-    mixed: !change && model.scope.instances === 'all' && values.mixed.includes(property),
+    mixed: !change && model.scope.instances !== 'one' && (model.scope.instances === 'all' ? values.mixed : values.classMixed).includes(property),
   };
 }
 

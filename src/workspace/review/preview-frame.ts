@@ -43,8 +43,10 @@ export const LiveSize = Schema.Struct({ width: Schema.String, height: Schema.Str
 export const Selection = Schema.Struct({
   identity: Identity,
   /** Class selectors for source CSS: this element, and every instance (selection.ts, ruleFor). */
-  rules: Schema.Struct({ one: Schema.String, all: Schema.String }),
+  rules: Schema.Struct({ one: Schema.String, all: Schema.String, class: Schema.String }),
   matchingCount: Schema.Int,
+  /** How many elements on the page have the element's tag and classes (identity `classed`). 1 without a class. */
+  classCount: Schema.Int,
   routeId: Schema.NullOr(Schema.String),
   path: Schema.String,
   url: Schema.String,
@@ -64,10 +66,12 @@ export const Selection = Schema.Struct({
   computed: Schema.Record(Schema.String, Schema.String),
   /** Properties whose value differs between the elements that the all-instances scope matches. */
   mixed: Schema.Array(Schema.String),
+  /** Properties whose value differs between the elements of the class scope. */
+  classMixed: Schema.Array(Schema.String),
   /** The same values in each state that authored rules style on the element itself. */
   states: Schema.Array(Schema.Struct({
     interaction: ForcedStateSchema, before: Schema.Record(Schema.String, Schema.String), computed: Schema.Record(Schema.String, Schema.String),
-    mixed: Schema.Array(Schema.String),
+    mixed: Schema.Array(Schema.String), classMixed: Schema.Array(Schema.String),
   })),
   /** True when the element has its own text, not only text in child elements. */
   textual: Schema.Boolean,
@@ -175,14 +179,16 @@ const keywordsOf = (element: Element) => {
  * The measured values (`before`) and, for the keyword properties, the computed values (`computed`). A property is
  * mixed when the elements in scope differ in either value.
  */
-function valuesOf(win: Window, element: Element, matches: readonly Element[]) {
+function valuesOf(win: Window, element: Element, matches: readonly Element[], classMatches: readonly Element[]) {
   const resolved = win.getComputedStyle(element);
   const before = Object.fromEntries(editableProperties.map(property => [property, resolved.getPropertyValue(property)]));
   const computed = keywordsOf(element);
-  const others = matches.filter(node => node !== element).map(node => ({ resolved: win.getComputedStyle(node), computed: keywordsOf(node) }));
-  const mixed = editableProperties.filter(property => others.some(other =>
-    other.resolved.getPropertyValue(property) !== before[property] || (property in computed && other.computed[property] !== computed[property])));
-  return { before, computed, mixed };
+  const differing = (nodes: readonly Element[]) => {
+    const others = nodes.filter(node => node !== element).map(node => ({ resolved: win.getComputedStyle(node), computed: keywordsOf(node) }));
+    return editableProperties.filter(property => others.some(other =>
+      other.resolved.getPropertyValue(property) !== before[property] || (property in computed && other.computed[property] !== computed[property])));
+  };
+  return { before, computed, mixed: differing(matches), classMixed: differing(classMatches) };
 }
 
 const ownSourceText = (element: Element) => {
@@ -282,6 +288,8 @@ function selectionOf(element: Element): typeof Selection.Type {
   const win = doc.defaultView!;
   const identity = identify(element);
   const matches = identity.reviewKey || identity.similar ? [...doc.querySelectorAll(selectorFor(identity, 'all'))] : [element];
+  const classMatches = identity.classed ? [...doc.querySelectorAll(identity.classed)] : [element];
+  const forced = [...new Set([...matches, ...classMatches])];
   // Read the source values: drafts off, no forced state, no review outlines, and no transitions. Then measure the
   // element as the preview shows it, with its drafts. Each step puts the page back, also when a read fails.
   const readSource = () => {
@@ -292,13 +300,13 @@ function selectionOf(element: Element): typeof Selection.Type {
     try {
       if (sheet) sheet.disabled = true;
       marked.forEach(({ mark, nodes }) => nodes.forEach(({ node }) => node.removeAttribute(mark)));
-      const base = valuesOf(win, element, matches);
+      const base = valuesOf(win, element, matches, classMatches);
       const states = availableStates(element).map(interaction => {
         try {
-          setState(matches, interaction);
-          return { interaction, ...valuesOf(win, element, matches) };
+          setState(forced, interaction);
+          return { interaction, ...valuesOf(win, element, matches, classMatches) };
         } finally {
-          setState(matches, null);
+          setState(forced, null);
         }
       });
       return { base, states };
@@ -314,8 +322,9 @@ function selectionOf(element: Element): typeof Selection.Type {
   const ownNode = ownTextNode(element);
   return {
     identity,
-    rules: { one: ruleFor(element, [element]), all: ruleFor(element, matches) },
+    rules: { one: ruleFor(element, [element]), all: ruleFor(element, matches), class: ruleFor(element, classMatches) },
     matchingCount: matches.length,
+    classCount: classMatches.length,
     routeId: doc.querySelector('main[data-route-id]')?.getAttribute('data-route-id') ?? null,
     path: pathOf(win),
     url: win.location.href,
@@ -330,6 +339,7 @@ function selectionOf(element: Element): typeof Selection.Type {
     computed: base.computed,
     live,
     mixed: base.mixed,
+    classMixed: base.classMixed,
     states,
     textual: [...element.childNodes].some(node => node.nodeType === Node.TEXT_NODE && node.textContent?.trim()),
     hasChildren: element.childElementCount > 0,
