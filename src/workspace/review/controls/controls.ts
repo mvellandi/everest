@@ -104,12 +104,16 @@ export function iconToggle(c: Ctx, options: { id: string; label: string; icon: I
   })).on('click', options.message).children(icon(h, options.icon, { size: 16 })));
 }
 
-/** An icon button that sends a message, such as add or remove a section. */
-export function iconAction(c: Ctx, options: { id: string; label: string; icon: IconNode; message: Message }) {
+/**
+ * An icon button that sends a message, such as add or remove a section. With `disabledReason`, the button is disabled
+ * and its tooltip gives the reason.
+ */
+export function iconAction(c: Ctx, options: { id: string; label: string; icon: IconNode; message: Message; disabledReason?: string | undefined }) {
   const { h } = c;
-  return tip(c, options.id, options.label, tooltip => tooltip.trigger(h.button.class('icon-button').attrs({
-    type: 'button', 'aria-label': options.label,
-  })).on('click', options.message).children(icon(h, options.icon, { size: 16 })));
+  const { disabledReason } = options;
+  return tip(c, options.id, disabledReason ? `${options.label}: ${disabledReason}` : options.label, tooltip => tooltip.trigger(h.button.class('icon-button').attrs({
+    type: 'button', 'aria-label': options.label, 'aria-description': disabledReason,
+  }).disabled(Boolean(disabledReason))).on('click', options.message).children(icon(h, options.icon, { size: 16 })), Boolean(disabledReason));
 }
 
 export function resetAction(c: Ctx, properties: string[], label: string) {

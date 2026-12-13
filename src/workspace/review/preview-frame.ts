@@ -8,6 +8,7 @@ import { ownTextNode, showTexts, sourceText } from './text-drafts';
 import { StateAction, StateStep } from '../manifest';
 import { NamedColor, namedColors } from './controls/named-colors';
 import { editableProperties } from './properties';
+import { flowOf, selfAxes, type Parent } from './controls/css';
 import { readReviewCommit } from './queue/client';
 import { Commit } from './queue/protocol';
 import { ancestry, describe, identify, ruleFor, selectorFor } from './selection';
@@ -53,7 +54,16 @@ export const Selection = Schema.Struct({
   hasChildren: Schema.Boolean,
   /** The element's own text without drafts, when it has exactly one text node. The Text field edits it. */
   ownText: Schema.NullOr(Schema.String),
-  parent: Schema.NullOr(Schema.Struct({ display: Schema.String, direction: Schema.String })),
+  /**
+   * The parent's layout. `room` is how far, in px, the element can move on each axis: with its self alignment in a
+   * flex or grid parent, or with automatic side margins in a block parent (x only). Null for an axis that the element
+   * cannot set. `hug` is true when centering in a block parent also needs a content-sized width.
+   */
+  parent: Schema.NullOr(Schema.Struct({
+    display: Schema.String, direction: Schema.String,
+    room: Schema.Struct({ x: Schema.NullOr(Schema.Number), y: Schema.NullOr(Schema.Number) }),
+    hug: Schema.Boolean,
+  })),
   /** The named colors that apply to the element (controls/theme-colors.ts). */
   colors: Schema.Array(NamedColor),
   crumbs: Schema.Array(Schema.Struct({ selector: Schema.String, label: Schema.String })),
@@ -154,6 +164,47 @@ function matching(doc: Document, link: { selector: string; text: string | null }
   return same.length === 1 ? same[0] : structural;
 }
 
+const tenths = (value: number) => Math.round(Math.max(0, value) * 10) / 10;
+
+/**
+ * Measures where the element can go in its parent. It sets the alignment styles inline for a moment, reads the
+ * element's box, and restores the inline styles. Transitions must be off.
+ */
+function placement(win: Window, element: HTMLElement, parent: Parent) {
+  const style = element.style;
+  const probe = (styles: Record<string, string>) => {
+    const saved = Object.keys(styles).map(property => [property, style.getPropertyValue(property), style.getPropertyPriority(property)] as const);
+    Object.entries(styles).forEach(([property, value]) => style.setProperty(property, value, 'important'));
+    const box = element.getBoundingClientRect();
+    saved.forEach(([property, value, priority]) => value ? style.setProperty(property, value, priority) : style.removeProperty(property));
+    return box;
+  };
+  if (flowOf(parent.display, parent.direction) !== 'block') {
+    const axes = selfAxes(parent);
+    const span = (axis: 'x' | 'y') => {
+      const property = axes[axis];
+      if (!property) return null;
+      const [start, end] = property === 'justify-self' ? ['start', 'end'] : ['flex-start', 'flex-end'];
+      const first = probe({ [property]: start });
+      const last = probe({ [property]: end });
+      return tenths(Math.abs(axis === 'x' ? last.left - first.left : last.top - first.top));
+    };
+    return { room: { x: span('x'), y: span('y') }, hug: false };
+  }
+  const box = element.parentElement!;
+  const boxStyle = win.getComputedStyle(box);
+  const content = box.clientWidth - Number.parseFloat(boxStyle.paddingLeft) - Number.parseFloat(boxStyle.paddingRight);
+  const display = win.getComputedStyle(element).display;
+  const centered: Record<string, string> = {
+    ...(display.startsWith('inline-') ? { display: display.slice('inline-'.length) } : {}),
+    'margin-left': 'auto', 'margin-right': 'auto',
+  };
+  // An inline box becomes as wide as its parent when it becomes a block. So does a block with an automatic width.
+  const hug = display.startsWith('inline-') || probe(centered).width >= content - 0.5;
+  const width = probe(hug ? { ...centered, width: 'fit-content' } : centered).width;
+  return { room: { x: tenths(content - width), y: null }, hug };
+}
+
 function selectionOf(element: Element): typeof Selection.Type {
   const doc = element.ownerDocument;
   const win = doc.defaultView!;
@@ -183,7 +234,8 @@ function selectionOf(element: Element): typeof Selection.Type {
   // The parent as the preview shows it, with its drafts. Its layout does not place an absolute or fixed element.
   const parentStyle = element.parentElement ? win.getComputedStyle(element.parentElement) : null;
   const placed = !/^(absolute|fixed)$/.test(win.getComputedStyle(element).position);
-  const parent = parentStyle && placed ? { display: parentStyle.display, direction: parentStyle.flexDirection } : null;
+  const layout = parentStyle && placed ? { display: parentStyle.display, direction: parentStyle.flexDirection } : null;
+  const parent = layout ? { ...layout, ...placement(win, element as HTMLElement, layout) } : null;
   // Apply the restored styles while transitions are still off, so the preview does not animate back.
   win.getComputedStyle(element).getPropertyValue('color');
   upsertStyle(doc, 'review-still', '');

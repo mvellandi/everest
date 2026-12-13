@@ -55,6 +55,47 @@ test('centers an inline flex box in a block parent and resets the edit', async (
   await expect.poll(position).toEqual(original);
 });
 
+test('a flex child without free space disables its choices and selects its parent', async ({ page }) => {
+  await page.goto(board + '&path=/live');
+  await page.getByRole('button', { name: 'Select element' }).click();
+  await frame(page, 'Pocket Atlas').locator('.cluster .badge-secondary').first().click({ force: true });
+  await waitForSettled(page);
+  const inspector = page.getByRole('region', { name: 'Inspector' });
+  const parent = inspector.getByRole('region', { name: 'In parent' });
+  // The row is as tall as the badge, so no vertical choice can move it.
+  for (const name of ['Top of the parent', 'Middle of the parent', 'Bottom of the parent']) {
+    await expect(parent.getByRole('button', { name })).toBeDisabled();
+  }
+  await parent.getByRole('button', { name: 'Select div.cluster to place this element along the row' }).click();
+  await waitForSettled(page);
+  await expect(inspector.getByRole('navigation', { name: 'Element path' }).getByRole('button', { name: 'div.cluster' }))
+    .toHaveAttribute('aria-current', 'true');
+  await expect(inspector.getByRole('region', { name: 'Layout' })).toBeVisible();
+  // The cluster wraps onto two lines, so it is as wide as its parent even when it hugs its contents.
+  await expect(parent.getByRole('button', { name: 'Center horizontally in parent' })).toBeDisabled();
+});
+
+test('centering a full-width block in a block parent also hugs its contents', async ({ page }) => {
+  await page.goto(board + '&path=/live');
+  const eyebrow = frame(page, 'Pocket Atlas').locator('p.eyebrow').first();
+  const position = () => eyebrow.evaluate(node => {
+    const box = node.getBoundingClientRect();
+    const parent = node.parentElement!.getBoundingClientRect();
+    return { left: Math.round(box.left - parent.left), right: Math.round(parent.right - box.right) };
+  });
+  const original = await position();
+  await page.getByRole('button', { name: 'Select element' }).click();
+  await eyebrow.click({ force: true });
+  await waitForSettled(page);
+  const parent = page.getByRole('region', { name: 'Inspector' }).getByRole('region', { name: 'In parent' });
+  await parent.getByRole('button', { name: 'Center horizontally in parent' }).click();
+  await waitForSettled(page);
+  await expect.poll(async () => { const p = await position(); return [p.left > 20, Math.abs(p.left - p.right) <= 1]; }).toEqual([true, true]);
+  await parent.getByRole('button', { name: 'Reset position in parent' }).click();
+  await waitForSettled(page);
+  await expect.poll(position).toEqual(original);
+});
+
 test('icon controls lay out both Field Quest trail links and show mixed values', async ({ page }) => {
   await page.goto(board);
   await selectMembersTrail(page);

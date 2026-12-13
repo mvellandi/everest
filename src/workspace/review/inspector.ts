@@ -4,7 +4,7 @@ import {
   AlignCenter, AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalSpaceAround, AlignHorizontalSpaceBetween, AlignJustify, AlignLeft, AlignRight, AlignStartHorizontal, AlignStartVertical,
   AlignVerticalSpaceAround, ALargeSmall,
   ArrowDown, ArrowDownToLine, ArrowLeftToLine, ArrowRight, ArrowRightToLine, ArrowUpDown, ArrowUpToLine,
-  BetweenHorizontalStart, BetweenVerticalStart, Bold, Boxes, ChevronsRightLeft, Droplet, FoldHorizontal, FoldVertical, Italic, LayoutGrid,
+  BetweenHorizontalStart, BetweenVerticalStart, Bold, Boxes, ChevronsRightLeft, CornerLeftUp, Droplet, FoldHorizontal, FoldVertical, Italic, LayoutGrid,
   LetterText, Maximize, Monitor, MousePointer2, MousePointer2Off, MousePointerClick, MoveHorizontal, ScanLine, PanelBottomDashed, PanelLeftDashed,
   PanelLeftRightDashed, PanelRightDashed, PanelTopBottomDashed, PanelTopDashed, Ruler, Scan, Smartphone, Square,
   SquareDashed, SquareRoundCorner, Strikethrough, Tablet, Underline, UnfoldHorizontal, UnfoldVertical, Weight, WrapText, type IconNode,
@@ -200,40 +200,63 @@ const selfChoices = {
   ] },
 };
 
-/** Aligns an element in its parent. A second flex or grid choice follows the parent again. */
+/** Less than this many pixels of free space counts as none. */
+const noRoom = (room: number | null | undefined) => room !== null && room !== undefined && room < 0.5;
+
+/**
+ * Aligns an element in its parent. A second flex or grid choice follows the parent again. A choice that cannot move
+ * the element is disabled. In a flex parent, the position along the row or column belongs to the parent, so a button
+ * selects it.
+ */
 function parentSection(c: Ctx) {
   const { h, model, selected } = c;
+  const targets = targetsOf(model);
   const axes = selfAxes(selected.parent);
-  const same = targetsOf(model).every(target => JSON.stringify(selfAxes(target.parent)) === JSON.stringify(axes));
+  const same = targets.every(target => JSON.stringify(selfAxes(target.parent)) === JSON.stringify(axes));
   const used = (['x', 'y'] as const).flatMap(axis => axes[axis] ? [{ axis, property: axes[axis] }] : []);
   const display = read(c, 'display');
-  const blockParent = targetsOf(model).every(target => target.parent && flowOf(target.parent.display, target.parent.direction) === 'block');
+  const blockParent = targets.every(target => target.parent && flowOf(target.parent.display, target.parent.direction) === 'block');
   const supported = ['block', 'flex', 'grid', 'inline-block', 'inline-flex', 'inline-grid'];
   if (!used.length && blockParent && !display.mixed && display.values.every(value => value === display.value) && supported.includes(display.value)) {
     const inline = display.value.startsWith('inline-');
+    const hug = targets.some(target => target.parent?.hug);
     const properties = ['display', 'width', 'margin-left', 'margin-right'];
     return h.section.class('group').attr('aria-label', 'In parent').children(
       h.header(h.h3('In parent'), resetAction(c, properties, 'position in parent')),
       h.div.class('row').children(iconAction(c, {
         id: 'center-in-block', label: 'Center horizontally in parent', icon: AlignCenterVertical,
+        disabledReason: targets.every(target => noRoom(target.parent?.room.x)) ? 'the parent has no free width' : undefined,
         message: set([
-          ...(inline ? [{ property: 'display', value: display.value.slice(7) }, { property: 'width', value: 'fit-content' }] : []),
+          ...(inline ? [{ property: 'display', value: display.value.slice(7) }] : []),
+          ...(hug ? [{ property: 'width', value: 'fit-content' }] : []),
           { property: 'margin-left', value: 'auto' }, { property: 'margin-right', value: 'auto' },
         ]),
       })),
     );
   }
   if (!used.length || !same) return null;
+  const flow = flowOf(selected.parent!.display, selected.parent!.direction);
+  const line = flow === 'horizontal' ? 'row' : flow === 'vertical' ? 'column' : null;
+  const parentCrumb = selected.crumbs.at(-2);
   return h.section.class('group').attr('aria-label', 'In parent').children(
     h.header(h.h3('In parent'), resetAction(c, used.map(({ property }) => property), 'position in parent')),
-    h.div.class('row').children(used.map(({ axis, property }) => {
-      const { value, mixed } = read(c, property);
-      const current = mixed ? null : normalize(value);
-      return iconChoices(c, {
-        id: `self-${axis}`, ...selfChoices[axis], value: current, reselect: true,
-        choose: next => set([{ property, value: next === current ? 'auto' : next }]),
-      });
-    })),
+    h.div.class('row').children(
+      used.map(({ axis, property }) => {
+        const { value, mixed } = read(c, property);
+        const current = mixed ? null : normalize(value);
+        const stuck = targets.every(target => noRoom(target.parent?.room[axis]));
+        const reason = `the parent has no free ${axis === 'x' ? 'width' : 'height'}`;
+        return iconChoices(c, {
+          id: `self-${axis}`, ...selfChoices[axis], value: current, reselect: true,
+          choices: selfChoices[axis].choices.map(choice => stuck ? { ...choice, disabled: true, disabledReason: `${choice.label}: ${reason}` } : choice),
+          choose: next => set([{ property, value: next === current ? 'auto' : next }]),
+        });
+      }),
+      line && parentCrumb && iconAction(c, {
+        id: 'select-parent', label: `Select ${parentCrumb.label} to place this element along the ${line}`, icon: CornerLeftUp,
+        message: Message.ChoseAncestor({ selector: parentCrumb.selector }),
+      }),
+    ),
   );
 }
 
