@@ -56,8 +56,7 @@ export function identify(element: Element): ElementIdentity {
   const nodes: Element[] = [];
   for (let node: Element | null = element; node && node !== anchor; node = node.parentElement) nodes.unshift(node);
   const steps = nodes.map(step);
-  let repeated = nodes.length - 1;
-  while (repeated >= 0 && !repeats(nodes[repeated])) repeated--;
+  const repeated = nodes.findLastIndex(repeats);
   const reviewId = anchor.getAttribute('data-review-id');
   return {
     reviewId,
