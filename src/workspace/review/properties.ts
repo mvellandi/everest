@@ -7,3 +7,12 @@ export const editableProperties = [
   'font-size', 'font-weight', 'font-style', 'text-decoration-line', 'line-height', 'letter-spacing', 'color', 'text-align',
   'outline-style', 'outline-width', 'outline-color', 'outline-offset',
 ];
+
+/**
+ * The properties whose measured value loses its CSS meaning: `auto`, `fit-content`, or a percentage becomes pixels.
+ * For these, the selection also records the computed value (CSS Typed OM), which keeps the keyword.
+ */
+export const keywordProperties = [
+  'width', 'height', 'margin-top', 'margin-right', 'margin-bottom', 'margin-left',
+  'padding-top', 'padding-right', 'padding-bottom', 'padding-left',
+];

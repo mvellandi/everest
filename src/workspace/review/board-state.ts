@@ -173,6 +173,13 @@ export function valuesFor(selected: Selected, scope: Scope) {
   return selected.states.find(state => state.interaction === scope.interaction) ?? selected;
 }
 
+/**
+ * The source value of a property in the form that a draft has: the computed value, which keeps `auto` and
+ * `fit-content`, else the measured value. A change records it as "before", and a draft equal to it is no change.
+ */
+export const sourceValue = (values: Pick<Selected, 'before' | 'computed'>, property: string) =>
+  values.computed[property] ?? values.before[property] ?? '';
+
 /** The interaction states that the inspector offers for the selection: Base, then each styled state. */
 export const interactionsOf = (selected: Selected) => ['base' as const, ...selected.states.map(state => state.interaction)];
 

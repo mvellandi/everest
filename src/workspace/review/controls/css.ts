@@ -79,6 +79,23 @@ export function selfAxes(parent: Parent | null): { x?: string; y?: string } {
   }
 }
 
+/** Automatic margins place a block in its parent: the automatic side takes the free space. */
+const blockSides = { start: ['0px', 'auto'], center: ['auto', 'auto'], end: ['auto', '0px'] } as const;
+
+export const blockMargins = (position: Position): Style[] => [
+  { property: 'margin-left', value: blockSides[position][0] }, { property: 'margin-right', value: blockSides[position][1] },
+];
+
+/**
+ * The position that the left and right margins set, with one entry for each selected element. Only automatic
+ * margins set a position, so two lengths set none. Elements that differ set none.
+ */
+export function blockPosition(lefts: readonly string[], rights: readonly string[]): Position | null {
+  const left = lefts[0], right = rights[0];
+  if (!lefts.every(value => value === left) || !rights.every(value => value === right) || (left !== 'auto' && right !== 'auto')) return null;
+  return positions.find(position => blockSides[position][0] === left && blockSides[position][1] === right) ?? null;
+}
+
 /** The property that distributes free space along the flow, for "space between". */
 export const distributeProperty = (flow: Flow) => flow === 'horizontal' || flow === 'vertical' ? 'justify-content' : null;
 

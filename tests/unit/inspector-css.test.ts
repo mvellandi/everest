@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  alignmentOf, alignmentStyles, boldWeight, colorOf, flowOf, flowStyles, pixels, relativeTo, selfAxes, setLine, sizeModeOf, sizeStyles, transparent,
+  alignmentOf, alignmentStyles, blockMargins, blockPosition, boldWeight, colorOf, flowOf, flowStyles, pixels, relativeTo, selfAxes, setLine, sizeModeOf, sizeStyles, transparent,
 } from '../../src/workspace/review/controls/css';
 
 describe('inspector CSS mapping', () => {
@@ -49,6 +49,17 @@ describe('inspector CSS mapping', () => {
     expect(sizeModeOf('auto', '1', 'width', row)).toBe('fill');
     expect(sizeModeOf('fit-content', '0', 'width', row)).toBe('hug');
     expect(sizeModeOf('120px', '0', 'width', row)).toBe('fixed');
+  });
+
+  it('reads a block position from automatic margins only, and none when the elements differ', () => {
+    expect(blockMargins('center')).toEqual([{ property: 'margin-left', value: 'auto' }, { property: 'margin-right', value: 'auto' }]);
+    expect(blockPosition(['auto'], ['auto'])).toBe('center');
+    expect(blockPosition(['0px'], ['auto'])).toBe('start');
+    expect(blockPosition(['auto'], ['0px'])).toBe('end');
+    // Two lengths are not a position, even when they are equal.
+    expect(blockPosition(['48px'], ['48px'])).toBeNull();
+    expect(blockPosition(['16px'], ['auto'])).toBeNull();
+    expect(blockPosition(['auto', '0px'], ['auto', 'auto'])).toBeNull();
   });
 
   it('keeps a source weight that fits, and sets one decoration line at a time', () => {

@@ -7,7 +7,7 @@ import { startStep, stateOf, stepDone } from './state-steps';
 import { ownTextNode, showTexts, sourceText } from './text-drafts';
 import { StateAction, StateStep } from '../manifest';
 import { NamedColor, namedColors } from './controls/named-colors';
-import { editableProperties } from './properties';
+import { editableProperties, keywordProperties } from './properties';
 import { flowOf, selfAxes, type Parent } from './controls/css';
 import { readReviewCommit } from './queue/client';
 import { Commit } from './queue/protocol';
@@ -41,12 +41,19 @@ export const Selection = Schema.Struct({
   text: Schema.String,
   source: Schema.NullOr(Source),
   state: Schema.NullOr(State),
+  /** The measured value of each editable property (`getComputedStyle`). Number fields show it. */
   before: Schema.Record(Schema.String, Schema.String),
-  /** Properties whose computed value differs between the elements that the all-instances scope matches. */
+  /**
+   * The computed value of each keyword property (properties.ts), which keeps `auto`, `fit-content`, and percentages.
+   * Control states and the "before" of a change use it.
+   */
+  computed: Schema.Record(Schema.String, Schema.String),
+  /** Properties whose value differs between the elements that the all-instances scope matches. */
   mixed: Schema.Array(Schema.String),
   /** The same values in each state that authored rules style on the element itself. */
   states: Schema.Array(Schema.Struct({
-    interaction: ForcedStateSchema, before: Schema.Record(Schema.String, Schema.String), mixed: Schema.Array(Schema.String),
+    interaction: ForcedStateSchema, before: Schema.Record(Schema.String, Schema.String), computed: Schema.Record(Schema.String, Schema.String),
+    mixed: Schema.Array(Schema.String),
   })),
   /** True when the element has its own text, not only text in child elements. */
   textual: Schema.Boolean,
@@ -138,12 +145,24 @@ function clearMarks(doc: Document, attribute: string) {
   doc.querySelectorAll(`[${attribute}]`).forEach(node => node.removeAttribute(attribute));
 }
 
+/** The computed values of the keyword properties, as CSS Typed OM serializes them: `auto`, `fit-content`, `50%`, `16px`. */
+const keywordsOf = (element: Element) => {
+  const map = element.computedStyleMap();
+  return Object.fromEntries(keywordProperties.map(property => [property, map.get(property)?.toString() ?? '']));
+};
+
+/**
+ * The measured values (`before`) and, for the keyword properties, the computed values (`computed`). A property is
+ * mixed when the elements in scope differ in either value.
+ */
 function valuesOf(win: Window, element: Element, matches: readonly Element[]) {
-  const computed = win.getComputedStyle(element);
-  const before = Object.fromEntries(editableProperties.map(property => [property, computed.getPropertyValue(property)]));
-  const others = matches.filter(node => node !== element).map(node => win.getComputedStyle(node));
-  const mixed = editableProperties.filter(property => others.some(style => style.getPropertyValue(property) !== before[property]));
-  return { before, mixed };
+  const resolved = win.getComputedStyle(element);
+  const before = Object.fromEntries(editableProperties.map(property => [property, resolved.getPropertyValue(property)]));
+  const computed = keywordsOf(element);
+  const others = matches.filter(node => node !== element).map(node => ({ resolved: win.getComputedStyle(node), computed: keywordsOf(node) }));
+  const mixed = editableProperties.filter(property => others.some(other =>
+    other.resolved.getPropertyValue(property) !== before[property] || (property in computed && other.computed[property] !== computed[property])));
+  return { before, computed, mixed };
 }
 
 const ownSourceText = (element: Element) => {
@@ -258,6 +277,7 @@ function selectionOf(element: Element): typeof Selection.Type {
     source: owner ? { component: owner.component, instancePath: owner.path, file: null, line: null } : null,
     state: owner && frame ? frame.stateOf(owner.instance) as typeof State.Type | null : null,
     before: base.before,
+    computed: base.computed,
     mixed: base.mixed,
     states,
     textual: [...element.childNodes].some(node => node.nodeType === Node.TEXT_NODE && node.textContent?.trim()),

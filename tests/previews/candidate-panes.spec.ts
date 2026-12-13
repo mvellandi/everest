@@ -67,6 +67,41 @@ test('Save commits the style and text edits at once; the frames show the drafts 
   await page.getByLabel('Show changes in previews').count().then(count => expect(count).toBe(0));
 });
 
+test('A saved position reads back from the source: Center and Hug stay pressed after Save and after a reload', async ({ page }) => {
+  await page.goto(`${repository.url}/review/?variants=field-quest,pocket-atlas&width=390&path=/live`);
+  const list = page.frameLocator('iframe[title="Field Quest at 390 px"]').locator('.tabs-list');
+  const inspector = page.getByRole('region', { name: 'Inspector' });
+  const center = inspector.getByRole('region', { name: 'In parent' }).getByRole('button', { name: 'Center in the parent' });
+  const hug = inspector.getByRole('group', { name: 'Width mode' }).getByRole('button', { name: 'Hug contents' });
+  const select = async () => {
+    await page.getByRole('button', { name: 'Select element' }).click();
+    await list.click({ force: true });
+    await waitForSettled(page);
+    await page.getByRole('navigation', { name: 'Element path' }).getByRole('button', { name: 'div.tabs-list' }).click();
+    await waitForSettled(page);
+  };
+  await select();
+  await expect(center).toHaveAttribute('aria-pressed', 'false');
+  await center.click();
+  await waitForSettled(page);
+  await expect(center).toHaveAttribute('aria-pressed', 'true');
+
+  const row = page.getByRole('group', { name: 'Edits' });
+  await row.getByRole('button', { name: 'Save edits' }).click();
+  await expect(row.getByRole('button', { name: 'Saved' })).toHaveAttribute('data-state', 'accepted', { timeout: 60_000 });
+  await expect(row).toHaveCount(0);
+  expect(repository.git('show', 'HEAD:src/club-web/variants/field-quest/edits.css')).toMatch(/margin-left: auto/);
+  // The inspector reads the committed source again. Its keywords press the same choices, with no draft.
+  await expect(center).toHaveAttribute('aria-pressed', 'true', { timeout: 15_000 });
+  await expect(hug).toHaveAttribute('aria-pressed', 'true');
+
+  await page.reload();
+  await select();
+  await expect(center).toHaveAttribute('aria-pressed', 'true');
+  await expect(hug).toHaveAttribute('aria-pressed', 'true');
+  await expect(row).toHaveCount(0);
+});
+
 test('A note goes to an agent: one button shows its state, Watch shows its worktree live, and the check commits the result', async ({ page }) => {
   // The page loses the dev server's queue event, as a preview tab does after a server restart. Hot updates still
   // arrive. The board must see each queue change by polling while the batch waits.

@@ -6,7 +6,7 @@ import { Html } from 'effect/ui/html';
 import { NumberField, ToggleGroup, Tooltip } from 'effect/ui/kit';
 import { Minus, Plus, RotateCcw, type IconNode } from 'lucide';
 import { icon } from '../../../ui/icon';
-import { findChange, targetsOf, valuesFor, type Board, type Selected } from '../board-state';
+import { findChange, sourceValue, targetsOf, valuesFor, type Board, type Selected } from '../board-state';
 import { Message } from '../board-message';
 import { normalize, positions, type Position, type Style } from './css';
 import { colorValue, resolveColor } from './named-colors';
@@ -17,7 +17,11 @@ type ControlCtx = Pick<Ctx, 'h' | 'model'>;
 type Child = View.Input<Message>;
 type TipParts = Parameters<Parameters<typeof Tooltip<Message>>[1]['view']>[0];
 
-/** A property of one selected variant: the recorded change or the computed value, and whether its instances differ. */
+/**
+ * A property of one selected variant. `value` is the draft or the measured value, for number fields. `keyword` is the
+ * draft or the source's computed value, which keeps `auto` and `fit-content`, for control states. `mixed` is true
+ * when its instances differ.
+ */
 function readTarget(model: Board, target: Selected, property: string) {
   const change = findChange(model, target, model.scope, property);
   const values = valuesFor(target, model.scope);
@@ -25,26 +29,29 @@ function readTarget(model: Board, target: Selected, property: string) {
   return {
     before,
     value: change?.style?.after ?? before,
+    keyword: change?.style?.after ?? sourceValue(values, property),
     changed: Boolean(change),
     mixed: !change && model.scope.instances === 'all' && values.mixed.includes(property),
   };
 }
 
 /**
- * The value of a property in the first selected variant, and `values` and `befores` with one entry for each variant. It is mixed
- * when the variants or the instances in scope differ, and changed when any variant has a draft.
+ * The value of a property in the first selected variant, and `values`, `keywords` and `befores` with one entry for each
+ * variant. It is mixed when the variants or the instances in scope differ, and changed when any variant has a draft.
  */
 export function read({ model }: Pick<Ctx, 'model'>, property: string) {
   const targets = targetsOf(model).map(target => readTarget(model, target, property));
-  const { before, value } = targets[0];
+  const { before, value, keyword } = targets[0];
   return {
     before,
     value,
+    keyword,
     values: targets.map(target => target.value),
+    keywords: targets.map(target => target.keyword),
     befores: targets.map(target => target.before),
     changed: targets.some(target => target.changed),
     instancesMixed: targets.some(target => target.mixed),
-    mixed: targets.some(target => target.mixed || normalize(target.value) !== normalize(value)),
+    mixed: targets.some(target => target.mixed || normalize(target.value) !== normalize(value) || target.keyword !== keyword),
   };
 }
 

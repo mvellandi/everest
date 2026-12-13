@@ -55,6 +55,33 @@ test('centers an inline flex box in a block parent and resets the edit', async (
   await expect.poll(position).toEqual(original);
 });
 
+test('the inspector shows source keywords: the Pocket Atlas tab list is centered and hugs, and Fixed at its own width is a change', async ({ page }) => {
+  await page.goto(board + '&path=/live');
+  const list = frame(page, 'Pocket Atlas').locator('.tabs-list');
+  await page.getByRole('button', { name: 'Select element' }).click();
+  await list.click({ force: true });
+  await waitForSettled(page);
+  await page.getByRole('navigation', { name: 'Element path' }).getByRole('button', { name: 'div.tabs-list' }).click();
+  await waitForSettled(page);
+  const inspector = page.getByRole('region', { name: 'Inspector' });
+  const widthMode = inspector.getByRole('group', { name: 'Width mode' });
+  // pocket-atlas.css sets `margin-inline: auto` and `width: fit-content`. No draft exists.
+  await expect(inspector.getByRole('region', { name: 'In parent' }).getByRole('button', { name: 'Center in the parent' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(widthMode.getByRole('button', { name: 'Hug contents' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('group', { name: 'Edits' })).toHaveCount(0);
+
+  // Fixed records the measured width. It equals the measurement, but not the source keyword, so it stays a draft.
+  const width = `${Math.round(await list.evaluate(node => Number.parseFloat(getComputedStyle(node).width)) * 100) / 100}px`;
+  await widthMode.getByRole('button', { name: 'Fixed' }).click();
+  await waitForSettled(page);
+  await expect(widthMode.getByRole('button', { name: 'Fixed' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(await edits(page, 'Pocket Atlas')).toContainText(`width fit-content → ${width}`);
+  // Hug again equals the source, so the draft goes away.
+  await widthMode.getByRole('button', { name: 'Hug contents' }).click();
+  await waitForSettled(page);
+  await expect(page.getByRole('group', { name: 'Edits' })).toHaveCount(0);
+});
+
 test('a flex child without free space disables its choices and selects its parent', async ({ page }) => {
   await page.goto(board + '&path=/live');
   await page.getByRole('button', { name: 'Select element' }).click();

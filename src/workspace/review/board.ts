@@ -7,7 +7,7 @@ import { applicationRoot, launchApplication } from '../../ui/mount';
 import { Message } from './board-message';
 import {
   Board, Width, activeGroups, appFor, apps, clearSelection, currentAction, defaultScope, findChange, focusFor, frameUrl,
-  addLinked, initialGroupIds, keepFocused, locationFields, navigate, readBoard, restyled, select, targetsOf, toggleLinked, valuesFor,
+  addLinked, initialGroupIds, keepFocused, locationFields, navigate, readBoard, restyled, select, sourceValue, targetsOf, toggleLinked, valuesFor,
   type Selected,
 } from './board-state';
 import {
@@ -512,21 +512,24 @@ const ReviewBoard = Html.component({
     ScopeChanged: ($, { scope }) => $.evolve({ scope }),
     PropertyChanged: ($, { property, value }) => $.run(recordChanges.make({
       changes: targetsOf($.model).map(target => newChange($.model, target, {
-        style: { property, before: valuesFor(target, $.model.scope).before[property], after: value.trim() },
+        style: { property, before: sourceValue(valuesFor(target, $.model.scope), property), after: value.trim() },
       })),
       request: false,
     })),
     StylesChanged: ($, { styles }) => $.run(recordChanges.make({
       changes: targetsOf($.model).flatMap(target => {
-        const { before } = valuesFor(target, $.model.scope);
-        return styles.map(({ property, value }) => newChange($.model, target, { style: { property, before: before[property], after: value.trim() } }));
+        const values = valuesFor(target, $.model.scope);
+        return styles.map(({ property, value }) => newChange($.model, target, { style: { property, before: sourceValue(values, property), after: value.trim() } }));
       }),
       request: false,
     })),
     StylesReset: ($, { properties }) => $.run(recordChanges.make({
       changes: targetsOf($.model).flatMap(target => {
-        const { before } = valuesFor(target, $.model.scope);
-        return properties.map(property => newChange($.model, target, { style: { property, before: before[property], after: before[property] } }));
+        const values = valuesFor(target, $.model.scope);
+        return properties.map(property => {
+          const before = sourceValue(values, property);
+          return newChange($.model, target, { style: { property, before, after: before } });
+        });
       }),
       request: false,
     })),

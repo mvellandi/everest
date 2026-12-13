@@ -22,7 +22,7 @@ import {
   type Ctx,
 } from './controls/controls';
 import {
-  alignmentOf, alignmentStyles, distributeProperty, flowOf, flowStyles, boldWeight, hasLine, isBold, isItalic, normalize, pixels, px,
+  alignmentOf, alignmentStyles, blockMargins, blockPosition, distributeProperty, flowOf, flowStyles, boldWeight, hasLine, isBold, isItalic, normalize, pixels, px,
   relativeTo, selfAxes, setLine, sizeModeOf, sizeStyles, transparent, type Flow, type Position, type SizeMode,
 } from './controls/css';
 import './inspector.css';
@@ -200,15 +200,6 @@ const selfChoices = {
   ] },
 };
 
-/** Automatic margins place a block in its parent: the automatic side takes the free space. */
-const blockSides = { start: ['0px', 'auto'], center: ['auto', 'auto'], end: ['auto', '0px'] } as const;
-const blockMargins = (position: Position) => [
-  { property: 'margin-left', value: blockSides[position][0] }, { property: 'margin-right', value: blockSides[position][1] },
-];
-/** The position that the margins set, when at least one side is automatic. A computed length on both sides sets none. */
-const blockPositionOf = (left: string, right: string) =>
-  (Object.keys(blockSides) as Position[]).find(position => left === blockSides[position][0] && right === blockSides[position][1] && (left === 'auto' || right === 'auto')) ?? null;
-
 /** Less than this many pixels of free space counts as none. */
 const noRoom = (room: number | null | undefined) => room !== null && room !== undefined && room < 0.5;
 
@@ -234,7 +225,7 @@ function parentSection(c: Ctx) {
     return h.section.class('group').attr('aria-label', 'In parent').children(
       h.header(h.h3('In parent'), resetAction(c, properties, 'position in parent')),
       h.div.class('row').children(iconChoices(c, {
-        id: 'block-x', ...selfChoices.x, value: blockPositionOf(read(c, 'margin-left').value, read(c, 'margin-right').value),
+        id: 'block-x', ...selfChoices.x, value: blockPosition(read(c, 'margin-left').keywords, read(c, 'margin-right').keywords),
         choices: selfChoices.x.choices.map(choice => stuck ? { ...choice, disabled: true, disabledReason: `${choice.label}: the parent has no free width` } : choice),
         choose: next => set([
           ...(inline ? [{ property: 'display', value: display.value.slice(7) }] : []),
@@ -276,7 +267,8 @@ function sizeSection(c: Ctx) {
   const maxWidth = read(c, 'max-width');
   const axisRow = (axis: 'width' | 'height') => {
     const value = read(c, axis);
-    const mode = sizeModeOf(value.value, grow.value, axis, selected.parent);
+    const same = value.keywords.every(keyword => keyword === value.keyword) && grow.keywords.every(keyword => keyword === grow.keyword);
+    const mode = same ? sizeModeOf(value.keyword, grow.keyword, axis, selected.parent) : null;
     const current = pixels(value.before) ?? 0;
     const horizontal = axis === 'width';
     return h.div.class('row').children(
