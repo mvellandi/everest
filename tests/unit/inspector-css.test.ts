@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  alignmentOf, alignmentStyles, blockMargins, blockPosition, boldWeight, colorOf, flowOf, flowStyles, pixels, relativeTo, selfAxes, setLine, sizeModeOf, sizeStyles, transparent,
+  alignmentOf, alignmentStyles, blockMargins, blockPosition, boldWeight, colorOf, flowOf, flowStyles, lengths, pixels, relativeTo, selfAxes, setLine, sizeModeOf, sizeStyles, transparent, type Sizing,
 } from '../../src/workspace/review/controls/css';
 
 describe('inspector CSS mapping', () => {
@@ -46,9 +46,45 @@ describe('inspector CSS mapping', () => {
     expect(sizeStyles('height', 'fill', 40, row)).toEqual([{ property: 'height', value: 'stretch' }]);
     expect(sizeStyles('width', 'hug', 120, null)).toEqual([{ property: 'width', value: 'fit-content' }]);
     expect(sizeStyles('width', 'fixed', 120.5, row)).toEqual([{ property: 'width', value: '120.5px' }, { property: 'flex-grow', value: '0' }]);
-    expect(sizeModeOf('auto', '1', 'width', row)).toBe('fill');
-    expect(sizeModeOf('fit-content', '0', 'width', row)).toBe('hug');
-    expect(sizeModeOf('120px', '0', 'width', row)).toBe('fixed');
+    const size = (value: string, more: Partial<Sizing> = {}): Sizing =>
+      ({ value, grow: '0', display: 'block', alignSelf: 'auto', justifySelf: 'auto', ...more });
+    expect(sizeModeOf(size('auto', { grow: '1' }), 'width', row)).toBe('fill');
+    expect(sizeModeOf(size('fit-content'), 'width', row)).toBe('hug');
+    expect(sizeModeOf(size('120px'), 'width', row)).toBe('fixed');
+    expect(sizeModeOf(size('100%'), 'width', null)).toBe('fill');
+  });
+
+  it('reads an automatic size from the layout', () => {
+    const size = (more: Partial<Sizing> = {}): Sizing =>
+      ({ value: 'auto', grow: '0', display: 'block', alignSelf: 'auto', justifySelf: 'auto', ...more });
+    const block = { display: 'block', direction: 'row' };
+    const row = { display: 'flex', direction: 'row', alignItems: 'normal' };
+    const centeredRow = { ...row, alignItems: 'center' };
+    const grid = { display: 'grid', direction: 'row', alignItems: 'normal', justifyItems: 'center' };
+    // A block fills the width of its parent and hugs its contents vertically.
+    expect(sizeModeOf(size(), 'width', block)).toBe('fill');
+    expect(sizeModeOf(size(), 'height', block)).toBe('hug');
+    expect(sizeModeOf(size({ display: 'inline-block' }), 'width', block)).toBe('hug');
+    // A flex child hugs along the row without flex-grow, and stretches across it unless it or the row aligns it.
+    expect(sizeModeOf(size(), 'width', row)).toBe('hug');
+    expect(sizeModeOf(size(), 'height', row)).toBe('fill');
+    expect(sizeModeOf(size(), 'height', centeredRow)).toBe('hug');
+    expect(sizeModeOf(size({ alignSelf: 'stretch' }), 'height', centeredRow)).toBe('fill');
+    expect(sizeModeOf(size({ alignSelf: 'center' }), 'height', row)).toBe('hug');
+    // A grid child follows justify-items for its width and align-items for its height.
+    expect(sizeModeOf(size(), 'width', grid)).toBe('hug');
+    expect(sizeModeOf(size(), 'height', grid)).toBe('fill');
+    // An absolute element has no layout parent: it hugs.
+    expect(sizeModeOf(size(), 'width', null)).toBe('hug');
+  });
+
+  it('reads each length of a value with more than one part', () => {
+    expect(lengths('16px')).toEqual([16]);
+    expect(lengths('16px 24px')).toEqual([16, 24]);
+    expect(lengths('8px 8px 0px 0px / 4px')).toEqual([8, 8, 0, 0, 4]);
+    expect(lengths('normal')).toEqual([0]);
+    expect(lengths('50%')).toBeNull();
+    expect(lengths('')).toBeNull();
   });
 
   it('reads a block position from automatic margins only, and none when the elements differ', () => {

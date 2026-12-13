@@ -4,7 +4,8 @@
 export interface Style { property: string; value: string }
 export type Flow = 'block' | 'vertical' | 'horizontal' | 'grid';
 export type SizeMode = 'fixed' | 'hug' | 'fill';
-export interface Parent { display: string; direction: string }
+/** The parent's layout. `alignItems` and `justifyItems` decide whether an automatic size stretches across it. */
+export interface Parent { display: string; direction: string; alignItems?: string; justifyItems?: string }
 export const positions = ['start', 'center', 'end'] as const;
 export type Position = typeof positions[number];
 
@@ -18,6 +19,16 @@ export const normalize = (value: string) => keyword[value] ?? value;
 export function pixels(value: string) {
   const number = Number.parseFloat(value);
   return Number.isFinite(number) ? number : null;
+}
+
+/**
+ * Each length of a value with one or more parts, such as `16px 24px` for a gap or `8px 8px 0px 0px / 4px` for a
+ * radius. `normal` is 0. Null when a part is not a px length, such as `50%`.
+ */
+export function lengths(value: string): number[] | null {
+  const parts = value.trim().split(/[\s/]+/).filter(Boolean)
+    .map(part => part === 'normal' || part === '0' ? 0 : part.endsWith('px') ? Number.parseFloat(part) : Number.NaN);
+  return parts.length > 0 && parts.every(Number.isFinite) ? parts : null;
 }
 
 export const px = (value: number) => `${Math.round(value * 100) / 100}px`;
@@ -104,12 +115,34 @@ const mainAxis = (parent: Parent | null) => {
   return flow === 'horizontal' ? 'width' : flow === 'vertical' ? 'height' : null;
 };
 
-/** The size mode a recorded value expresses. A computed length is Fixed. */
-export function sizeModeOf(value: string, grow: string, axis: 'width' | 'height', parent: Parent | null): SizeMode {
-  if (value === 'fit-content' || value === 'max-content') return 'hug';
-  if (value === 'stretch' || value === '100%') return 'fill';
-  if (mainAxis(parent) === axis && Number.parseFloat(grow) > 0) return 'fill';
-  return 'fixed';
+/** The element values that decide a size mode. `value` is the source keyword or the draft of `width` or `height`. */
+export interface Sizing { value: string; grow: string; display: string; alignSelf: string; justifySelf: string }
+
+const stretches = (self: string, items: string | undefined) => {
+  const value = self === 'auto' ? items ?? 'normal' : self;
+  return value === 'normal' || value === 'stretch';
+};
+
+/**
+ * The size mode a recorded value expresses. A length is Fixed. `auto` takes its meaning from the layout: it fills a
+ * flex child's main axis only with flex-grow, it fills the cross axis or a grid cell when the child stretches, and it
+ * fills the width of a block. Otherwise, it hugs the contents.
+ */
+export function sizeModeOf(size: Sizing, axis: 'width' | 'height', parent: Parent | null): SizeMode {
+  const { value } = size;
+  if (value === 'fit-content' || value === 'max-content' || value === 'min-content') return 'hug';
+  if (value === 'stretch' || value === '-webkit-fill-available' || value === '100%') return 'fill';
+  const main = mainAxis(parent) === axis;
+  if (main && Number.parseFloat(size.grow) > 0) return 'fill';
+  if (value !== 'auto') return 'fixed';
+  if (size.display.startsWith('inline') || main || !parent) return 'hug';
+  switch (flowOf(parent.display, parent.direction)) {
+    case 'horizontal': case 'vertical': return stretches(size.alignSelf, parent.alignItems) ? 'fill' : 'hug';
+    case 'grid': return axis === 'width'
+      ? stretches(size.justifySelf, parent.justifyItems) ? 'fill' : 'hug'
+      : stretches(size.alignSelf, parent.alignItems) ? 'fill' : 'hug';
+    case 'block': return axis === 'width' ? 'fill' : 'hug';
+  }
 }
 
 export function sizeStyles(axis: 'width' | 'height', mode: SizeMode, current: number, parent: Parent | null): Style[] {

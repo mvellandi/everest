@@ -22,7 +22,7 @@ import {
   type Ctx,
 } from './controls/controls';
 import {
-  alignmentOf, alignmentStyles, blockMargins, blockPosition, distributeProperty, flowOf, flowStyles, boldWeight, hasLine, isBold, isItalic, normalize, pixels, px,
+  alignmentOf, alignmentStyles, blockMargins, blockPosition, distributeProperty, flowOf, flowStyles, boldWeight, hasLine, isBold, isItalic, lengths, normalize, pixels, px,
   relativeTo, selfAxes, setLine, sizeModeOf, sizeStyles, transparent, type Flow, type Position, type SizeMode,
 } from './controls/css';
 import './inspector.css';
@@ -84,6 +84,19 @@ function componentState(c: Ctx) {
   );
 }
 
+const tenth = (value: number) => Math.round(value * 10) / 10;
+
+/**
+ * A number field's value for a property with one or more lengths: one number, or a list such as `16, 24` when the
+ * parts differ. A value that is not in px, such as `50%`, shows as it is. A new number sets every part.
+ */
+function lengthField({ value, mixed }: ReturnType<typeof read>) {
+  if (mixed) return { value: null, mixed };
+  const parts = lengths(value);
+  if (!parts) return { value: null, mixed, placeholder: value };
+  return parts.some(part => part !== parts[0]) ? { value: null, mixed, placeholder: parts.map(tenth).join(', ') } : { value: parts[0], mixed };
+}
+
 function layoutSection(c: Ctx) {
   const { h, selected } = c;
   const display = read(c, 'display');
@@ -125,7 +138,7 @@ function layoutSection(c: Ctx) {
         h.div.class('row').children(
           numberInput(c, {
             id: 'gap', label: 'Gap', icon: flow === 'vertical' ? BetweenHorizontalStart : BetweenVerticalStart,
-            value: pixels(gap.value) ?? 0, mixed: gap.mixed, min: 0, unit: 'px',
+            ...lengthField(gap), min: 0, unit: 'px',
             styles: value => [{ property: 'gap', value: px(value) }],
           }),
           distribute && iconToggle(c, {
@@ -159,13 +172,16 @@ function spaceInputs(c: Ctx, space: 'padding' | 'margin') {
   const expanded = model.sides.includes(space);
   const field = (id: 'vertical' | 'horizontal' | typeof sideNames[number], sides: typeof sideNames[number][]) => {
     const values = sides.map(side => read(c, `${space}-${side}`));
-    const numbers = values.map(value => pixels(value.value) ?? 0);
+    // An automatic margin takes the free space. It shows as Auto, not as its measured length.
+    const entries = values.map(value => value.keyword === 'auto' ? 'Auto' : tenth(pixels(value.value) ?? 0));
     const mixed = values.some(value => value.mixed);
-    const uneven = numbers.some(number => number !== numbers[0]);
+    const uneven = entries.some(entry => entry !== entries[0]);
+    const numeric = !entries.includes('Auto');
     const pair = id === 'vertical' || id === 'horizontal';
     return numberInput(c, {
       id: `${space}-${id}`, label: pair ? `${id === 'vertical' ? 'Vertical' : 'Horizontal'} ${name}` : `${title} ${id}`, icon: icons[id],
-      value: numbers[0], mixed: mixed || uneven, placeholder: !mixed && uneven ? numbers.map(number => Math.round(number * 10) / 10).join(', ') : undefined,
+      value: numeric ? pixels(values[0].value) ?? 0 : null, mixed: mixed || uneven,
+      placeholder: mixed ? undefined : uneven ? entries.join(', ') : numeric ? undefined : 'Auto',
       min, unit: 'px', styles: value => sides.map(side => ({ property: `${space}-${side}`, value: px(value) })),
     });
   };
@@ -262,13 +278,22 @@ function parentSection(c: Ctx) {
 }
 
 function sizeSection(c: Ctx) {
-  const { h, selected } = c;
+  const { h, model, selected } = c;
+  const targets = targetsOf(model);
   const grow = read(c, 'flex-grow');
+  const display = read(c, 'display');
+  const alignSelf = read(c, 'align-self');
+  const justifySelf = read(c, 'justify-self');
   const maxWidth = read(c, 'max-width');
   const axisRow = (axis: 'width' | 'height') => {
     const value = read(c, axis);
-    const same = value.keywords.every(keyword => keyword === value.keyword) && grow.keywords.every(keyword => keyword === grow.keyword);
-    const mode = same ? sizeModeOf(value.keyword, grow.keyword, axis, selected.parent) : null;
+    // Each variant's mode comes from its own layout. Instances that differ, or variants with different modes, show none.
+    const modes = targets.map((target, index) => sizeModeOf({
+      value: value.keywords[index], grow: grow.keywords[index], display: display.values[index],
+      alignSelf: alignSelf.values[index], justifySelf: justifySelf.values[index],
+    }, axis, target.parent));
+    const instancesMixed = [value, grow, display, alignSelf, justifySelf].some(entry => entry.instancesMixed);
+    const mode = !instancesMixed && modes.every(entry => entry === modes[0]) ? modes[0] : null;
     const current = pixels(value.before) ?? 0;
     const horizontal = axis === 'width';
     return h.div.class('row').children(
@@ -309,7 +334,9 @@ function appearanceSections(c: Ctx) {
   const borderWidth = read(c, 'border-width');
   const borderColor = read(c, 'border-color');
   const hasFill = fill.mixed || !transparent(fill.value);
-  const hasBorder = borderStyle.mixed || (normalize(borderStyle.value) !== 'none' && (pixels(borderWidth.value) ?? 0) > 0);
+  // A border shows when any side has a style and a width.
+  const hasBorder = borderStyle.mixed
+    || (borderStyle.value.split(' ').some(style => style !== 'none' && style !== 'hidden') && Math.max(0, ...lengths(borderWidth.value) ?? [0]) > 0);
   return [
     h.section.class('group').attr('aria-label', 'Appearance').children(
       h.header(h.h3('Appearance'), resetAction(c, ['opacity', 'border-radius'], 'appearance')),
@@ -319,8 +346,7 @@ function appearanceSections(c: Ctx) {
           mixed: opacity.mixed, min: 0, max: 100, unit: '%', styles: value => [{ property: 'opacity', value: String(value / 100) }],
         }),
         numberInput(c, {
-          id: 'radius', label: 'Corner radius', icon: SquareRoundCorner, value: pixels(radius.value) ?? 0,
-          mixed: radius.mixed, min: 0, unit: 'px', styles: value => [{ property: 'border-radius', value: px(value) }],
+          id: 'radius', label: 'Corner radius', icon: SquareRoundCorner, ...lengthField(radius), min: 0, unit: 'px', styles: value => [{ property: 'border-radius', value: px(value) }],
         }),
       ),
     ),
@@ -337,8 +363,7 @@ function appearanceSections(c: Ctx) {
       children: () => h.div.class('row').children(
         colorInput(c, { id: 'border', label: 'Border color', property: 'border-color' }),
         numberInput(c, {
-          id: 'border-width', label: 'Border width', icon: Square, value: pixels(borderWidth.value) ?? 0,
-          mixed: borderWidth.mixed, min: 0, unit: 'px', styles: value => [{ property: 'border-width', value: px(value) }],
+          id: 'border-width', label: 'Border width', icon: Square, ...lengthField(borderWidth), min: 0, unit: 'px', styles: value => [{ property: 'border-width', value: px(value) }],
         }),
       ),
     }),
@@ -392,10 +417,11 @@ function textSection(c: Ctx) {
   const { h } = c;
   const size = read(c, 'font-size');
   const weight = read(c, 'font-weight');
-  // Relative values follow a change of the font size. A computed px value belongs to the source font size.
+  // Relative values follow a change of the font size. The source keyword keeps a line height factor. A px value
+  // belongs to the source font size.
   const relative = (property: string) => {
-    const { values, instancesMixed } = read(c, property);
-    const [value, ...others] = values.map((entry, index) => relativeTo(entry, size.befores[index]));
+    const { keywords, instancesMixed } = read(c, property);
+    const [value, ...others] = keywords.map((entry, index) => relativeTo(entry, size.befores[index]));
     return { value, mixed: instancesMixed || others.some(other => Math.abs((other ?? 0) - (value ?? 0)) > 0.001) };
   };
   const lineHeight = relative('line-height');

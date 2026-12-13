@@ -68,6 +68,7 @@ test('the inspector shows source keywords: the Pocket Atlas tab list is centered
   // pocket-atlas.css sets `margin-inline: auto` and `width: fit-content`. No draft exists.
   await expect(inspector.getByRole('region', { name: 'In parent' }).getByRole('button', { name: 'Center in the parent' })).toHaveAttribute('aria-pressed', 'true');
   await expect(widthMode.getByRole('button', { name: 'Hug contents' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(inspector.getByRole('textbox', { name: 'Horizontal margin' })).toHaveAttribute('placeholder', 'Auto');
   await expect(page.getByRole('group', { name: 'Edits' })).toHaveCount(0);
 
   // Fixed records the measured width. It equals the measurement, but not the source keyword, so it stays a draft.
@@ -116,7 +117,11 @@ test('Left, Center, and Right place a full-width block in a block parent and hug
   await page.getByRole('button', { name: 'Select element' }).click();
   await eyebrow.click({ force: true });
   await waitForSettled(page);
-  const parent = page.getByRole('region', { name: 'Inspector' }).getByRole('region', { name: 'In parent' });
+  const inspector = page.getByRole('region', { name: 'Inspector' });
+  // An automatic size in a block parent fills the width and hugs the height.
+  await expect(inspector.getByRole('group', { name: 'Width mode' }).getByRole('button', { name: 'Fill container' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(inspector.getByRole('group', { name: 'Height mode' }).getByRole('button', { name: 'Hug contents' })).toHaveAttribute('aria-pressed', 'true');
+  const parent = inspector.getByRole('region', { name: 'In parent' });
   const center = parent.getByRole('button', { name: 'Center in the parent' });
   await center.click();
   await waitForSettled(page);
@@ -128,6 +133,27 @@ test('Left, Center, and Right place a full-width block in a block parent and hug
   await parent.getByRole('button', { name: 'Reset position in parent' }).click();
   await waitForSettled(page);
   await expect.poll(position).toEqual(original);
+});
+
+test('a gap and a border width with different parts show each part, and a new number sets all of them', async ({ page }) => {
+  await page.goto(board);
+  const header = frame(page, 'Field Quest').locator('.quest-header');
+  await page.getByRole('button', { name: 'Select element' }).click();
+  await header.click({ position: { x: 2, y: 2 }, force: true });
+  await waitForSettled(page);
+  const inspector = page.getByRole('region', { name: 'Inspector' });
+  await expect(inspector.getByRole('navigation', { name: 'Element path' }).locator('[aria-current="true"]')).toHaveText('header.quest-header');
+  // field-quest.css sets `gap: 0.75rem 2rem` and `border-width: 0 0 2px`.
+  const gap = inspector.getByRole('textbox', { name: 'Gap' });
+  await expect(gap).toHaveValue('');
+  await expect(gap).toHaveAttribute('placeholder', '12, 32');
+  const border = inspector.getByRole('region', { name: 'Border' });
+  await expect(border.getByRole('button', { name: 'Remove border' })).toBeVisible();
+  await expect(border.getByRole('textbox', { name: 'Border width' })).toHaveAttribute('placeholder', '0, 0, 2');
+  await gap.fill('16');
+  await waitForSettled(page);
+  await expect.poll(() => header.evaluate(node => [getComputedStyle(node).rowGap, getComputedStyle(node).columnGap])).toEqual(['16px', '16px']);
+  await expect(gap).toHaveValue('16');
 });
 
 test('icon controls lay out both Field Quest trail links and show mixed values', async ({ page }) => {
@@ -366,6 +392,10 @@ test('line height and letter spacing follow a change of the font size', async ({
   };
   await expect(field('Line height')).toHaveValue('1.5');
   await expect(field('Letter spacing')).toHaveValue('-5');
+  // The source factor is 1.5, not 60px, so 1.5 again removes the draft.
+  await fill('Line height', '1.2');
+  await fill('Line height', '1.5');
+  await expect(page.getByRole('group', { name: 'Edits' })).toHaveCount(0);
   await fill('Line height', '1.2');
   await fill('Letter spacing', '-2.5');
   await expect.poll(styles).toEqual(['48px', '-1px']);

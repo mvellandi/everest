@@ -64,10 +64,11 @@ export const Selection = Schema.Struct({
   /**
    * The parent's layout. `room` is how far, in px, the element can move on each axis: with its self alignment in a
    * flex or grid parent, or with automatic side margins in a block parent (x only). Null for an axis that the element
-   * cannot set. `hug` is true when centering in a block parent also needs a content-sized width.
+   * cannot set. `hug` is true when centering in a block parent also needs a content-sized width. `alignItems` and
+   * `justifyItems` decide whether a child with an automatic size stretches.
    */
   parent: Schema.NullOr(Schema.Struct({
-    display: Schema.String, direction: Schema.String,
+    display: Schema.String, direction: Schema.String, alignItems: Schema.String, justifyItems: Schema.String,
     room: Schema.Struct({ x: Schema.NullOr(Schema.Number), y: Schema.NullOr(Schema.Number) }),
     hug: Schema.Boolean,
   })),
@@ -253,7 +254,9 @@ function selectionOf(element: Element): typeof Selection.Type {
   // The parent as the preview shows it, with its drafts. Its layout does not place an absolute or fixed element.
   const parentStyle = element.parentElement ? win.getComputedStyle(element.parentElement) : null;
   const placed = !/^(absolute|fixed)$/.test(win.getComputedStyle(element).position);
-  const layout = parentStyle && placed ? { display: parentStyle.display, direction: parentStyle.flexDirection } : null;
+  const layout = parentStyle && placed
+    ? { display: parentStyle.display, direction: parentStyle.flexDirection, alignItems: parentStyle.alignItems, justifyItems: parentStyle.justifyItems }
+    : null;
   const parent = layout ? { ...layout, ...placement(win, element as HTMLElement, layout) } : null;
   // Apply the restored styles while transitions are still off, so the preview does not animate back.
   win.getComputedStyle(element).getPropertyValue('color');
