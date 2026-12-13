@@ -18,7 +18,7 @@ import { selectorFor } from './selection';
 import { textField } from './text-field';
 import { variantChoice } from './variant-choice';
 import {
-  alignmentMatrix, colorInput, iconChoices, set, iconToggle, numberInput, optionalSection, read, resetAction, tip,
+  alignmentMatrix, colorInput, iconAction, iconChoices, set, iconToggle, numberInput, optionalSection, read, resetAction, tip,
   type Ctx,
 } from './controls/controls';
 import {
@@ -200,12 +200,29 @@ const selfChoices = {
   ] },
 };
 
-/** Aligns the element in a flex or grid parent. A click on the pressed icon follows the parent's alignment again. */
+/** Aligns an element in its parent. A second flex or grid choice follows the parent again. */
 function parentSection(c: Ctx) {
   const { h, model, selected } = c;
   const axes = selfAxes(selected.parent);
   const same = targetsOf(model).every(target => JSON.stringify(selfAxes(target.parent)) === JSON.stringify(axes));
   const used = (['x', 'y'] as const).flatMap(axis => axes[axis] ? [{ axis, property: axes[axis] }] : []);
+  const display = read(c, 'display');
+  const blockParent = targetsOf(model).every(target => target.parent && flowOf(target.parent.display, target.parent.direction) === 'block');
+  const supported = ['block', 'flex', 'grid', 'inline-block', 'inline-flex', 'inline-grid'];
+  if (!used.length && blockParent && !display.mixed && display.values.every(value => value === display.value) && supported.includes(display.value)) {
+    const inline = display.value.startsWith('inline-');
+    const properties = ['display', 'width', 'margin-left', 'margin-right'];
+    return h.section.class('group').attr('aria-label', 'In parent').children(
+      h.header(h.h3('In parent'), resetAction(c, properties, 'position in parent')),
+      h.div.class('row').children(iconAction(c, {
+        id: 'center-in-block', label: 'Center horizontally in parent', icon: AlignCenterVertical,
+        message: set([
+          ...(inline ? [{ property: 'display', value: display.value.slice(7) }, { property: 'width', value: 'fit-content' }] : []),
+          { property: 'margin-left', value: 'auto' }, { property: 'margin-right', value: 'auto' },
+        ]),
+      })),
+    );
+  }
   if (!used.length || !same) return null;
   return h.section.class('group').attr('aria-label', 'In parent').children(
     h.header(h.h3('In parent'), resetAction(c, used.map(({ property }) => property), 'position in parent')),

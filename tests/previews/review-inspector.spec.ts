@@ -28,6 +28,33 @@ async function selectMembersTrail(page: Page, part: 'link' | 'heading' = 'link')
 const computed = (page: Page, property: string) =>
   trails(page).evaluateAll((nodes, name) => nodes.map(node => getComputedStyle(node).getPropertyValue(name)), property);
 
+test('centers an inline flex box in a block parent and resets the edit', async ({ page }) => {
+  await page.goto(board + '&path=/live');
+  const list = frame(page, 'Field Quest').locator('.tabs-list');
+  const panel = frame(page, 'Field Quest').locator('.tabs-panel').first();
+  const position = () => list.evaluate(node => {
+    const box = node.getBoundingClientRect();
+    const parent = node.parentElement!.getBoundingClientRect();
+    return { left: box.left - parent.left, right: parent.right - box.right, display: getComputedStyle(node).display };
+  });
+  const original = await position();
+  const panelTop = await panel.evaluate(node => node.getBoundingClientRect().top);
+  await page.getByRole('button', { name: 'Select element' }).click();
+  await list.click({ force: true });
+  await waitForSettled(page);
+  await page.getByRole('navigation', { name: 'Element path' }).getByRole('button', { name: 'div.tabs-list' }).click();
+  await waitForSettled(page);
+  const inspector = page.getByRole('region', { name: 'Inspector' });
+  await inspector.getByRole('button', { name: 'Center horizontally in parent' }).click();
+  await waitForSettled(page);
+  await expect.poll(async () => { const p = await position(); return Math.abs(p.left - p.right); }).toBeLessThan(1);
+  expect((await position()).display).toBe('flex');
+  expect(await panel.evaluate(node => node.getBoundingClientRect().top)).toBeCloseTo(panelTop, 0);
+  await inspector.getByRole('button', { name: 'Reset position in parent' }).click();
+  await waitForSettled(page);
+  await expect.poll(position).toEqual(original);
+});
+
 test('icon controls lay out both Field Quest trail links and show mixed values', async ({ page }) => {
   await page.goto(board);
   await selectMembersTrail(page);
