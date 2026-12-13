@@ -195,7 +195,6 @@ test('Compare keeps the route and the selected element, and Map returns', async 
   await openMap(page);
   await open(page, berlin);
   await selectMina(page, berlin);
-  await expect(page.getByRole('button', { name: 'All variants' })).toHaveAttribute('aria-description', 'Use Compare to select more variants.');
   await page.getByRole('button', { name: 'Compare variants' }).click();
   await waitForSettled(page);
   await expect(page).toHaveURL(/variants=pocket-atlas%2Cfield-quest&path=%2Fmembers%3Fplace%3DBerlin/);
@@ -204,6 +203,18 @@ test('Compare keeps the route and the selected element, and Map returns', async 
   await page.getByRole('button', { name: 'Map', exact: true }).click();
   await expect(tile(page, berlin)).toBeVisible();
   await expect(page).not.toHaveURL(/variants=/);
+});
+
+test('All variants on a Map page opens Compare with the element selected in every variant', async ({ page }) => {
+  await openMap(page);
+  await open(page, berlin);
+  await selectMina(page, berlin);
+  await page.getByRole('button', { name: 'All variants in Compare' }).click();
+  await waitForSettled(page);
+  await expect(page).toHaveURL(/variants=pocket-atlas%2Cfield-quest&path=%2Fmembers%3Fplace%3DBerlin/);
+  await expect(frame(page, 'Field Quest').locator('[data-review-selected=""]')).toHaveCount(1);
+  await expect(frame(page, 'Pocket Atlas').locator('[data-review-selected="additional"]')).toHaveCount(1);
+  await expect(page.getByRole('button', { name: 'All variants', exact: true })).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('a change on a page without a tile opens in Compare', async ({ page }) => {

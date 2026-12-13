@@ -6,6 +6,7 @@ import { AppWindow, Layers } from 'lucide';
 import { focusFor, type Board } from './board-state';
 import { Message } from './board-message';
 import { iconChoices, type Ctx } from './controls/controls';
+import { compareVariants, openTile } from './map/pages';
 
 export function selectionFor(selected: readonly (string | undefined)[], matching: readonly string[]): 'this' | 'some' | 'all' {
   if (selected.length <= 1) return 'this';
@@ -22,16 +23,19 @@ export function variantSelection(model: Board): 'this' | 'some' | 'all' {
 
 export function variantChoice(c: Ctx) {
   const { model } = c;
-  const hasOtherMatch = focusFor(model).some(id => id !== c.selected.variant && !model.unlinkable.includes(id));
+  // A Map page shows one variant. There, All variants opens Compare with every variant that has the page.
+  const onMap = openTile(model) !== null;
+  const others = onMap ? compareVariants(model, c.selected.variant) : focusFor(model).filter(id => !model.unlinkable.includes(id));
+  const hasOtherMatch = others.some(id => id !== c.selected.variant);
   const selection = variantSelection(model);
   return iconChoices(c, {
     id: 'variants', label: 'Variants', value: selection === 'this' ? 'this' : 'all', reselect: true,
     choices: [
       { value: 'this', label: 'This variant', icon: AppWindow },
       {
-        value: 'all', label: selection === 'some' ? 'Some variants selected. Select all variants.' : 'All variants', icon: Layers, selection,
-        disabled: !hasOtherMatch,
-        ...(!hasOtherMatch && { disabledReason: model.view === 'map' ? 'Use Compare to select more variants.' : 'No other variants found.' }),
+        value: 'all', label: onMap ? 'All variants in Compare' : selection === 'some' ? 'Some variants selected. Select all variants.' : 'All variants',
+        icon: Layers, selection, disabled: !hasOtherMatch,
+        ...(!hasOtherMatch && { disabledReason: onMap ? 'No other variant has this page.' : 'No other variants found.' }),
       },
     ],
     choose: value => Message.VariantsChosen({ all: value === 'all' }),

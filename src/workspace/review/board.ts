@@ -21,7 +21,7 @@ import { inspector } from './inspector';
 import { neighbor, reveal, zoomAt } from './map/layout';
 import { closedMap, fitted, fittedAll, layouts, scaleOf, tileOf } from './map/map-state';
 import { mapView, tileButton } from './map/map-view';
-import { closePage, openPage, openTile, proposalForPage, showingMap, tileFor } from './map/pages';
+import { closePage, compareVariants, openPage, openTile, proposalForPage, showingMap, tileFor } from './map/pages';
 import { selectorFor } from './selection';
 import { closedBatchStatuses, currentRequest, editBatchOf, QueueCommand, reopenRequest, retireClosed, snapshot, unsubmitted } from './queue/board-command';
 import { readReviewCommit, sendQueueOperation } from './queue/client';
@@ -233,21 +233,20 @@ function moved(before: Board, next: Board) {
 }
 
 /** A request to select the element again in the page that the board shows next. */
-const reselect = (model: Board, target: Selected | null) => target && {
+const reselect = (model: Board, target: Selected | null, linkAll = false) => target && {
   variant: target.variant, selector: selectorFor(target.identity, 'one'), token: model.requestToken + 1,
-  scroll: true, scope: model.scope, action: target.action,
+  scroll: true, scope: model.scope, action: target.action, linkAll,
 };
 
-/** The open page in every variant that has its route, or the app's first variants. */
-function toCompare(model: Board): Board {
+/** The open page in every variant that has its route, or the app's first variants. With `linkAll`, Compare selects the element in all of them. */
+function toCompare(model: Board, linkAll = false): Board {
   if (model.view === 'compare') return model;
   const open = openTile(model);
-  const { groups } = appFor(model.app);
   const closed = { ...closePage(model), compare: model.compare, view: 'compare' as const, picking: false };
   if (model.compare && open) return closed;
   if (!open?.id) return { ...closed, variants: initialGroupIds(appFor(model.app)) };
-  const request = reselect(model, model.selected);
-  const variants = groups.filter(group => group.id === open.id || !group.routeAt || group.routeAt(model.path) !== undefined).map(group => group.id);
+  const request = reselect(model, model.selected, linkAll);
+  const variants = compareVariants(model, open.id);
   return navigate({ ...closed, variants, missing: [], request, requestToken: request?.token ?? model.requestToken }, model.path, open.id);
 }
 
@@ -462,7 +461,8 @@ const ReviewBoard = Html.component({
         }
         case 'Selected': {
           if (event.requestToken !== null && model.request?.token !== event.requestToken) return model;
-          const next = select(model, variant, event.selection, model.request?.scope ?? undefined);
+          const selected = select(model, variant, event.selection, model.request?.scope ?? undefined);
+          const next = model.request?.linkAll ? { ...selected, linkAll: true } : selected;
           // A breadcrumb choice keeps the text in the Note box. Another element gets an empty box.
           if (event.requestToken !== null) return { ...next, note: model.note };
           return $.set(next).run(...keepNote(model, next));
@@ -515,7 +515,7 @@ const ReviewBoard = Html.component({
       if (!$.model.selected) return $.model;
       const token = $.model.requestToken + 1;
       return $.evolve({ selected: null, linked: [], requestToken: token, request: {
-        variant: $.model.selected.variant, selector, token, scroll: false, scope: null, action: null,
+        variant: $.model.selected.variant, selector, token, scroll: false, scope: null, action: null, linkAll: false,
       } });
     },
     ClearedSelection: ($) => {
@@ -598,9 +598,15 @@ const ReviewBoard = Html.component({
     },
     TextEdited: ($, { text }) => $.model.selected?.ownText == null ? $.model
       : $.run(recordChanges.make({ changes: textChanges($.model, text), request: false })),
-    VariantsChosen: ($, { all }) => all
-      ? $.evolve({ linkAll: true, linkToken: $.model.linkToken + 1 })
-      : $.evolve({ linkAll: false, linked: [] }),
+    VariantsChosen: ($, { all }) => {
+      // On a Map page, All variants opens Compare with the element selected in every variant that has the page.
+      if (all && openTile($.model)) {
+        const next = moved($.model, toCompare($.model, true));
+        return $.set(next.model).run(...next.commands);
+      }
+      return all ? $.evolve({ linkAll: true, linkToken: $.model.linkToken + 1 })
+        : $.evolve({ linkAll: false, linked: [] });
+    },
     TextPlanned: ($, { key, options, error }) => key in $.model.textPlans
       ? $.evolve({ textPlans: { ...$.model.textPlans, [key]: { options, error, choice: null } } })
       : $.model,
@@ -663,7 +669,7 @@ const ReviewBoard = Html.component({
       const model = $.model;
       const token = model.requestToken + 1;
       const action = currentAction(model.app, change.variant, change.action);
-      const request = { variant: change.variant, selector: change.element.selector, token, scroll: true, scope: change.scope, action };
+      const request = { variant: change.variant, selector: change.element.selector, token, scroll: true, scope: change.scope, action, linkAll: false };
       const width = Width.literals.find(width => width === change.viewport.width) ?? model.width;
       const tile = showingMap(model) ? tileFor(model, change) : null;
       const release = model.map.open && model.compare ? [closeCandidate.make({})] : [];

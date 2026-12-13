@@ -1,11 +1,15 @@
 // Opens and closes a page of the Map on the board.
-import { clearSelection, type Board } from '../board-state';
+import { appFor, clearSelection, type Board } from '../board-state';
 import type { Change } from '../change-set';
 import type { BatchRecord, QueueView } from '../queue/protocol';
 import { fitted, layouts, tileOf } from './map-state';
 
 /** The open page, while the board shows the Map. */
 export const openTile = (model: Board) => model.view === 'map' ? tileOf(model.width, model.map.open) : null;
+
+/** The variants that Compare shows for the open page: the page's own variant and each variant with its route. */
+export const compareVariants = (model: Board, id: string) => appFor(model.app).groups
+  .filter(group => group.id === id || !group.routeAt || group.routeAt(model.path) !== undefined).map(group => group.id);
 
 export const showingMap = (model: Board) => model.view === 'map' && (!model.compare || !!model.map.open);
 

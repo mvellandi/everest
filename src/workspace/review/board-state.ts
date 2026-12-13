@@ -57,6 +57,8 @@ const SelectionRequest = Schema.Struct({
   scroll: Schema.Boolean,
   scope: Schema.NullOr(Scope),
   action: Schema.NullOr(StateAction),
+  /** After the selection, every focused variant adds its matching element (All variants from the Map). */
+  linkAll: Schema.Boolean,
 });
 /** A selected element in one variant, with the declared state that shows it. */
 const Target = Schema.Struct({ ...Selection.fields, variant: Schema.String, action: Schema.NullOr(StateAction) });
