@@ -1,6 +1,6 @@
 // The board's Compare view: one route, its variants side by side, or the two panes of an agent batch.
 import type { Html } from 'effect/ui/html';
-import { X } from 'lucide';
+import { ExternalLink, X } from 'lucide';
 import { icon } from '../../ui/icon';
 import { Message } from './board-message';
 import { activeGroups, appFor, focusFor, frameUrl, routeFocus, targetsOf, type Board } from './board-state';
@@ -9,6 +9,11 @@ import { tip } from './controls/controls';
 import { heightOf } from './map/map-state';
 import { PreviewFrame, viewConfig, type FrameConfig } from './preview-frame';
 import { selectorFor } from './selection';
+
+function openInTab(h: Html.H<Message>, href: string, name: string) {
+  return h.a.attrs({ href, target: '_blank', rel: 'noreferrer', 'aria-label': `Open in tab: ${name}`, title: `Open ${name} in a new tab` })
+    .children(icon(h, ExternalLink, { size: 15 }));
+}
 
 function sizeOf(model: Board, columns: number) {
   const { width, columnWidth } = model;
@@ -61,7 +66,7 @@ export function variantFrames(h: Html.H<Message>, model: Board, base: string) {
     return h.figure.key(group.id).class('frame').children(
       h.figcaption(
         h.strong(group.name, tag && h.span.class('standby-tag').children(tag)),
-        h.a.attrs({ href: src, target: '_blank', rel: 'noreferrer' }).children('Open in tab'),
+        openInTab(h, src, group.name),
       ),
       h.div.class('frame-viewport').style({ width: `${width * scale}px`, height: `${height * scale}px` }).children(
         PreviewFrame(h, {
@@ -109,7 +114,7 @@ export function comparePanes(h: Html.H<Message>, model: Board, compare: Compare,
     return h.figure.key(side).class('frame').children(
       h.figcaption(
         h.strong(group.name, h.span.class('standby-tag').children(' · ' + label)),
-        src && h.a.attrs({ href: src, target: '_blank', rel: 'noreferrer' }).children('Open in tab'),
+        src && openInTab(h, src, `${group.name} ${label}`),
       ),
       h.div.class('frame-viewport').style({ width: `${width * scale}px`, height: `${height * scale}px` }).children(
         src ? PreviewFrame(h, {

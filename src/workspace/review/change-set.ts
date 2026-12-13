@@ -202,9 +202,5 @@ export function loadChanges(): readonly Change[] {
 }
 
 export function saveChanges(changes: readonly Change[]) {
-  try {
-    localStorage.setItem(storageKey, JSON.stringify(changes));
-  } catch {
-    // Storage can be unavailable. The changes stay in memory and can still be exported.
-  }
+  localStorage.setItem(storageKey, JSON.stringify(changes));
 }

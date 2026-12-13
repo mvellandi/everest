@@ -5,7 +5,7 @@
 // The expand arrow at the start of a row shows its details. History keeps the closed work.
 import type { Html } from 'effect/ui/html';
 import { Button } from 'effect/ui/kit';
-import { Check, LoaderCircle, Save, Send, TriangleAlert, Undo2, X, type IconNode } from 'lucide';
+import { Check, Info, LoaderCircle, Save, Send, TriangleAlert, Undo2, X, type IconNode } from 'lucide';
 import { icon } from '../../ui/icon';
 import { tip } from './controls/controls';
 import { appFor, type Board } from './board-state';
@@ -260,18 +260,24 @@ function historyView(h: Html.H<Message>, model: Board) {
 }
 
 export function changesView(h: Html.H<Message>, model: Board) {
+  const notice = typeof model.status === 'string' ? { tone: 'info', text: model.status } : model.status;
+  const feedback = (tone: string, text: string) => h.p.class('feedback').attrs({
+    role: 'status', 'aria-live': tone === 'error' ? 'assertive' : 'polite', 'data-tone': tone,
+  }).children(text && icon(h, tone === 'error' ? TriangleAlert : tone === 'success' ? Check : Info, { size: 16 }), text);
   const edits = editsOf(model);
   const rows = agentRows(model, edits);
   const showEdits = edits.entries.length > 0 || edits.running || edits.failed !== null || model.finished.includes('edits');
   return [h.section.class('changes').attr('aria-labelledby', 'changes-title').children(
     h.h2.id('changes-title').children('Changes', model.view === 'map' && h.span.class('count').children(` · ${model.app}`)),
+    model.storageFailed && feedback('error', 'Could not update browser storage. Reloading may lose changes or restore old drafts.'),
+    model.syncError && feedback('error', `Cannot refresh the queue. ${model.syncError}`),
+    feedback(notice.tone, notice.text),
     model.changes.some(change => change.app === model.app && (change.style || change.text)) && h.label.class('toggle').children(
       h.input.attr('type', 'checkbox').checked(model.showChanges).on('change', ({ checked }) => Message.ShowChanges({ show: checked })),
       'Show changes in previews',
     ),
     showEdits && editsRow(h, model, edits),
     rows.map(row => agentRow(h, model, row)),
-    !showEdits && !rows.length && h.p.class('hint').children('Edits and notes show here. Save commits edits; Send gives a note to an agent.'),
-    h.p.class('hint').attrs({ role: 'status', 'aria-live': 'polite' }).children(model.status),
+    !showEdits && !rows.length && h.p.class('hint').children('No pending changes. Save commits edits. Send forwards notes to an agent.'),
   ), historyView(h, model)];
 }

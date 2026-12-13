@@ -68,10 +68,10 @@ const focusTile = (key: string) => HtmlCommand.focus(tileButton.at(key), () => C
 
 const persist = Command.make('SaveReviewChanges', {
   args: { changes: Schema.Array(Change), status: Schema.optionalKey(Schema.String) },
-}, ({ changes, status }) => Effect.sync(() => {
-  saveChanges(changes);
-  return status ? Message.Status({ status }) : Component.noop;
-}));
+}, ({ changes, status }) => Effect.try(() => saveChanges(changes)).pipe(Effect.match({
+  onSuccess: () => Message.DraftsSaved({ status: status ?? '' }),
+  onFailure: () => Message.DraftsFailed(),
+})));
 
 const recordChanges = Command.make('RecordReviewChanges', { args: { changes: Schema.Array(Change), request: Schema.Boolean } }, ({ changes, request }) =>
   Effect.sync(() => {
@@ -300,7 +300,8 @@ const ReviewBoard = Html.component({
       ...location, map: { ...closedMap, camera },
       lead: null, lastShared: $.props.initial.path, missing: [], picking: false, selected: null, linked: [],
       scope: defaultScope, linkAll: false, linkToken: 0, unlinkable: [], textPlans: {}, changes: $.props.changes, showChanges: true, note: '', status: '',
-      columnWidth: 0, request: null, requestToken: 0, sides: [], hint: null, queue: null, queueBusy: true, saving: false, finished: [], accepting: [],
+      storageFailed: false, syncError: '',
+      columnWidth: 0, request: null, requestToken: 0, sides: [], hint: null, queue: null, queueBusy: false, saving: false, finished: [], accepting: [],
       compare: null, viewedCommit: $.props.openedCommit,
     };
     const opened = preview && start.view === 'map' ? openPage(start, preview) : start;
@@ -679,7 +680,7 @@ const ReviewBoard = Html.component({
         action: { type: 'shared', baseCommit: queue.commit, request, reason: batch.reason ?? 'The change needs a shared file.' },
       }));
     },
-    QueueUpdated: ($, { queue, status, place }) => {
+    QueueUpdated: ($, { queue, status, place, tone, cleanupFailed }) => {
       // The dev server serves the checkout's current files, so reloaded previews show queue.commit.
       // A new commit can move a text, so the text plans are asked again.
       const textPlans = queue.commit === $.model.queue?.commit ? $.model.textPlans : {};
@@ -687,8 +688,10 @@ const ReviewBoard = Html.component({
       const done = newlyCommitted($.model.app, $.model.queue, queue).filter(key => !$.model.finished.includes(key));
       const finished = [...$.model.finished, ...done];
       const changes = finished.includes('edits') ? $.model.changes : retireClosed($.model.changes, queue);
-      const base = { ...$.model, queue, changes, viewedCommit: queue.commit, textPlans, finished };
-      const next = place === 'sync' ? base : place === 'save' ? { ...base, saving: false, status } : { ...base, queueBusy: false, accepting: [], status };
+      const base = { ...$.model, queue, changes, viewedCommit: queue.commit, textPlans, finished, syncError: '',
+        storageFailed: cleanupFailed || $.model.storageFailed };
+      const notice = { tone, text: status };
+      const next = place === 'sync' ? base : place === 'save' ? { ...base, saving: false, status: notice } : { ...base, queueBusy: false, accepting: [], status: notice };
       const planned = withPlans(next);
       const compared = keepCompare(planned.model);
       // When an agent is done, the board shows its result next to the accepted base at once. It does not interrupt an
@@ -707,7 +710,7 @@ const ReviewBoard = Html.component({
       const finished = $.model.finished.filter(entry => entry !== key);
       const changes = key === 'edits' && $.model.queue ? retireClosed($.model.changes, $.model.queue) : $.model.changes;
       const model = { ...$.model, finished, changes };
-      return changes === $.model.changes ? $.set(model) : $.set(model).run(persist.make({ changes }));
+      return $.set(model);
     },
     WithdrawRequest: ($, { ref }) => $.model.queueBusy ? $.model : $.evolve({ queueBusy: true, status: '' })
       .run(QueueCommand.make({ action: { type: 'withdraw', ref } })),
@@ -719,8 +722,13 @@ const ReviewBoard = Html.component({
       const planned = withPlans({ ...$.model, changes });
       return $.set(planned.model).run(persist.make({ changes, status: 'The request is back in Changes. Edit it, then submit it again.' }), ...planned.commands);
     },
-    QueueFailed: ($, { status, place }) => place === 'sync' ? $.evolve({ status })
-      : place === 'save' ? $.evolve({ saving: false, status }) : $.evolve({ queueBusy: false, accepting: [], status }),
+    DraftsSaved: ($, { status }) => $.evolve({ storageFailed: false, status: status ? { tone: 'success', text: status } : $.model.status }),
+    DraftsFailed: ($) => $.evolve({ storageFailed: true }),
+    QueueFailed: ($, { status: text, place }) => {
+      if (place === 'sync') return $.evolve({ syncError: text });
+      const status = { tone: 'error' as const, text };
+      return place === 'save' ? $.evolve({ saving: false, status }) : $.evolve({ queueBusy: false, accepting: [], status });
+    },
     Status: ($, { status }) => $.evolve({ status }),
   },
   view: (h, model) => {
@@ -761,15 +769,6 @@ const ReviewBoard = Html.component({
             return choice ? Message.WidthChanged({ width: choice.width }) : undefined;
           },
         }),
-        !onMap && h.label.key('start').children('Start from', h.select.value('').on('change', ({ value }) => Message.StartedPreview({ url: value })).children(
-          h.option.attr('value', '').children('Choose a preview…'),
-          startLinks.map(link => h.option.attr('value', link.href).children(link.label)),
-        )),
-        !onMap && h.button.key('pick').attrs({
-          type: 'button', 'aria-pressed': picking ? 'true' : 'false',
-          'aria-keyshortcuts': 'Meta+Shift+C Control+Shift+C', title: 'Select element (⌘⇧C or Ctrl+Shift+C). Escape ends it.',
-        }).disabled(compare !== null).on('click', Message.PickingToggled())
-          .children(picking ? 'Selecting… click an element' : 'Select element'),
         onMap && h.div.key('zoom').class('choices').attrs({ role: 'group', 'aria-label': 'Zoom' }).children(
           iconButton('zoom:out', 'Zoom out (-)', ZoomOut, Message.Zoomed({ factor: 0.8 })),
           h.button.class('zoom').attrs({ type: 'button', title: 'Zoom to 100% (0)' }).on('click', Message.ZoomReset())
@@ -779,6 +778,15 @@ const ReviewBoard = Html.component({
         ),
       ),
       h.div.class('board-line').children(
+        !onMap && h.label.key('start').children('Start from', h.select.value('').on('change', ({ value }) => Message.StartedPreview({ url: value })).children(
+          h.option.attr('value', '').children('Choose a preview…'),
+          startLinks.map(link => h.option.attr('value', link.href).children(link.label)),
+        )),
+        !onMap && h.button.key('pick').class('pick').attrs({
+          type: 'button', 'aria-pressed': picking ? 'true' : 'false',
+          'aria-keyshortcuts': 'Meta+Shift+C Control+Shift+C', title: 'Select element (⌘⇧C or Ctrl+Shift+C). Escape ends it.',
+        }).disabled(compare !== null).on('click', Message.PickingToggled())
+          .children(icon(h, SquareMousePointer, { size: 16 }), 'Select element'),
         open && h.div.key('page').ref(pageTools).class('page-tools').attrs({ role: 'group', tabindex: '-1', 'aria-label': `${open.app}, ${open.variant}: ${open.label}` }).children(
           h.strong(`${open.variant} · ${open.label}`),
           open.id !== null && iconChoices({ h, model }, {
@@ -796,6 +804,7 @@ const ReviewBoard = Html.component({
         ),
         h.p.class('board-state').attr('role', 'status').children(
           onMap && !open && 'Choose a page to open it.',
+          !onMap && picking && 'Click an element to inspect it. Press Escape to cancel. · ',
           onMap && open?.id === null && 'This page has no variant.',
           (!onMap || open?.id) && h.code(path), (!onMap || open?.id) && scenario && [' · scenario ', h.code(scenario)],
           !onMap && focus.length < groups.length && ` · focus: ${focusNames.join(', ')}`,
@@ -808,9 +817,9 @@ const ReviewBoard = Html.component({
         h.aside.class('panel').attr('aria-label', 'Review panel').children(
           selected ? inspector({ h, model, selected }, variantName)
             : open?.id === null ? h.p('The board cannot edit this page.')
-            : h.p.class('placeholder').children(icon(h, SquareMousePointer, {
-              size: 28, label: onMap && !open ? 'Open a page on the map to edit it' : 'Select an element in a preview',
-            })),
+            : h.p.class('placeholder').children(icon(h, SquareMousePointer, { size: 20 }),
+              onMap && !open ? 'Open a page to inspect its elements.' : onMap && map.play ? 'Switch to Select elements to inspect this page.'
+                : onMap || picking ? 'Click an element in the preview.' : 'Choose Select element, then click in a preview.'),
           changesView(h, model),
         ),
       ),

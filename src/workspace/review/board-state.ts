@@ -84,7 +84,9 @@ export const Board = Schema.Struct({
   changes: Schema.Array(Change),
   showChanges: Schema.Boolean,
   note: Schema.String,
-  status: Schema.String,
+  status: Schema.Union([Schema.String, Schema.Struct({ tone: Schema.Literals(['success', 'error', 'info']), text: Schema.String })]),
+  storageFailed: Schema.Boolean,
+  syncError: Schema.String,
   queue: Schema.NullOr(QueueView),
   queueBusy: Schema.Boolean,
   /** Save on the Edits row runs: the queue writes and checks the edits. */

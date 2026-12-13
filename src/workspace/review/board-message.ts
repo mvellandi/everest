@@ -91,7 +91,11 @@ export const Message = UiSchema.TaggedEnum({
   CompareFrame: { variant: Schema.String, event: FrameEvent },
   CompareVariantChosen: { variant: Schema.String },
   CompareClosed: {},
-  QueueUpdated: { queue: QueueView, status: Schema.String, place: QueuePlace },
+  QueueUpdated: {
+    queue: QueueView, status: Schema.String, place: QueuePlace, tone: Schema.Literals(['success', 'error', 'info']), cleanupFailed: Schema.Boolean,
+  },
+  DraftsSaved: { status: Schema.String },
+  DraftsFailed: {},
   QueueFailed: { status: Schema.String, place: QueuePlace },
   Status: { status: Schema.String },
 });

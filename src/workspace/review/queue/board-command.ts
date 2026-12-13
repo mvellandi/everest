@@ -113,10 +113,11 @@ export class QueueCommand extends Command.Service<QueueCommand>()('ReviewQueue',
   success: Message,
 }) {
   static readonly layer = this.toLayer(({ action }) => {
-    const place = action.type === 'saveEdits' ? 'save' : action.type === 'sync' ? 'sync' : 'changes';
+    const place = action.type === 'saveEdits' ? 'save' : action.type === 'sync' || action.type === 'history' ? 'sync' : 'changes';
     return Effect.tryPromise(async signal => {
       const post = (operation: Parameters<typeof sendQueueOperation>[1]) => sendQueueOperation(window.location.origin, operation, signal);
       let status = '';
+      let tone: 'success' | 'error' | 'info' = 'success';
       if (action.type === 'submit') {
         const { baseCommit, sets } = action;
         const results: RequestRecord[] = [];
@@ -144,7 +145,9 @@ export class QueueCommand extends Command.Service<QueueCommand>()('ReviewQueue',
         await post({ type: 'withdraw', ref: action.ref });
         status = 'Request withdrawn. It is in History.';
       } else if (action.type === 'saveEdits') {
-        status = batchStatus(decode(BatchRecord, await post({ type: 'saveEdits', input: action.input })));
+        const batch = decode(BatchRecord, await post({ type: 'saveEdits', input: action.input }));
+        status = batchStatus(batch);
+        tone = batchTone(batch);
       } else if (action.type === 'shared') {
         const { request, reason, baseCommit } = action;
         const [first] = request.submission.changes;
@@ -162,17 +165,30 @@ export class QueueCommand extends Command.Service<QueueCommand>()('ReviewQueue',
           ? await post({ type: action.type, ref: action.ref, candidate: action.candidate! })
           : await post({ type: action.type, ref: action.ref }));
         status = batchStatus(batch);
+        tone = batchTone(batch);
       }
       const queue = decode(QueueView, await post({ type: 'history' }));
       const saved = loadChanges();
       const remaining = retireClosed(saved, queue);
-      if (remaining.length !== saved.length) saveChanges(remaining);
-      return Message.QueueUpdated({ queue, status, place });
+      let cleanupFailed = false;
+      if (remaining.length !== saved.length) {
+        try {
+          saveChanges(remaining);
+        } catch {
+          cleanupFailed = true;
+        }
+      }
+      return Message.QueueUpdated({ queue, status, place, tone, cleanupFailed });
     }).pipe(Effect.catch(cause => Effect.succeed(Message.QueueFailed({
       place,
       status: cause.cause instanceof Error ? cause.cause.message : 'The local queue is unavailable.',
     }))));
   });
+}
+
+function batchTone(batch: BatchRecord) {
+  if (['failed', 'blocked', 'stale'].includes(batch.status)) return 'error';
+  return closedBatchStatuses.includes(batch.status) ? 'success' : 'info';
 }
 
 /** What the reviewer needs to know after a batch step. */

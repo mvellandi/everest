@@ -194,6 +194,31 @@ test('a width-scoped edit applies only to matching preview widths', async ({ pag
   expect(await style(fieldQuest, mina, 'padding-top')).not.toBe('28px');
 });
 
+test('a failed local write keeps the note and reports recovery on the next save', async ({ page }) => {
+  await page.goto(board + '&path=/members');
+  await selectCard(page, 'Field Quest');
+  await page.evaluate(() => {
+    const write = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if (key !== 'review-board:changes') return write.call(this, key, value);
+      Storage.prototype.setItem = write;
+      throw new DOMException('Storage full', 'QuotaExceededError');
+    };
+  });
+  const note = page.getByRole('textbox', { name: 'Note' });
+  const save = page.getByRole('button', { name: 'Save note' });
+  await note.fill('Keep this draft.');
+  await save.click();
+  await waitForSettled(page);
+  await expect(status(page)).toContainText('Could not update browser storage');
+  await expect(page.locator('.changes .row')).toContainText('Keep this draft.');
+  await note.fill('Save this draft.');
+  await save.click();
+  await waitForSettled(page);
+  await expect(status(page)).toHaveText('Note saved.');
+  await expect(status(page)).toHaveAttribute('data-tone', 'success');
+});
+
 test('changes accumulate across pages and survive a reload; edits and notes get separate rows', async ({ page }) => {
   await page.goto(board + '&path=/members');
   await selectCard(page, 'Field Quest');
@@ -774,6 +799,7 @@ test('All variants finds the same text in a variant with another structure, and 
   await changes.getByRole('button', { name: 'Save edits' }).click();
   await waitForSettled(page);
   await expect(status(page)).toHaveText('The test queue does not save edits.');
+  await expect(status(page)).toHaveAttribute('data-tone', 'error');
 
   // One variant only: the shared file would also change the others, so an agent is the default.
   await group.getByRole('button', { name: `Remove text change ${intro}` }).click();
@@ -883,10 +909,12 @@ test('variant selection follows a Quint-generated action trace', async ({ page }
 test('Cmd/Ctrl+Shift+C toggles Select element, and Escape ends it, on the board and inside a preview', async ({ page }) => {
   await page.goto(board + '&path=/live');
   await waitForSettled(page);
-  // The button's name changes while picking, so find it by its shortcut.
-  const button = page.locator('button[aria-keyshortcuts]');
+  const button = page.getByRole('button', { name: 'Select element', exact: true });
+  const bounds = await button.boundingBox();
   await page.keyboard.press('ControlOrMeta+Shift+C');
   await expect(button).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.board-state')).toContainText('Press Escape');
+  expect(await button.boundingBox()).toEqual(bounds);
   await page.keyboard.press('Escape');
   await expect(button).toHaveAttribute('aria-pressed', 'false');
 
