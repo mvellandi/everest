@@ -558,8 +558,9 @@ test('Base and Hover drafts of one property stay separate edits and reopen in th
   });
   await still();
   await button.hover();
+  // The style applies after the next frame, which can be late when other tests use the machine.
+  await expect.poll(background).not.toBe('rgba(0, 0, 0, 0)');
   const hovered = await background();
-  expect(hovered).not.toBe('rgba(0, 0, 0, 0)');
   await page.mouse.move(0, 0);
   await expect.poll(background).toBe('rgba(0, 0, 0, 0)');
 

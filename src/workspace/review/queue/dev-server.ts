@@ -18,7 +18,7 @@ const server = await createServer({
     port: Number(port),
     strictPort: true,
     // A candidate page loads through the board's server. The HMR socket connects to this server directly.
-    hmr: { host: '127.0.0.1', clientPort: Number(port) },
+    ws: { host: '127.0.0.1', clientPort: Number(port) },
     // node_modules is a link, so Vite must serve files from the linked directory.
     fs: { allow: [root, modules, cacheDir] },
   },

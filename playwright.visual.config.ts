@@ -21,6 +21,7 @@ export default defineConfig({
   webServer: {
     command: `npm run dev -- --host 127.0.0.1 --port ${port} --strictPort`,
     cwd: process.env.VISUAL_SERVER_DIR ?? '.',
+    env: { EVEREST_DEVTOOLS: 'off' },
     url: baseURL,
   },
 });

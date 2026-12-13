@@ -10,6 +10,7 @@ export default defineConfig({
   webServer: {
     command: `npm run dev -- --host 127.0.0.1 --port ${port} --strictPort`,
     url: baseURL,
-    env: { EVEREST_TEST_QUEUE: 'memory' },
+    // The suite does not use the DevTools server. Without it, the suite and `npm run dev` can run at the same time.
+    env: { EVEREST_TEST_QUEUE: 'memory', EVEREST_DEVTOOLS: 'off' },
   },
 });

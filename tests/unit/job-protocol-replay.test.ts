@@ -122,6 +122,7 @@ async function replay(trace: readonly Step[]) {
   }
 }
 
+// Each step runs git in a child process, so a trace can take longer than the 5 s default when other suites run at the same time.
 test.each(traces.map((trace, index) => [index, trace] as const))('model trace %i replays on the queue and git', async (_index, trace) => {
   await replay(trace);
-});
+}, 30_000);

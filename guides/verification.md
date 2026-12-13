@@ -45,7 +45,7 @@ Terms:
 1. In development, `src/workspace/bridge.dev.ts` keeps the last 2,000 message log entries of each page in `window.workspaceBridge.log`. It also sends them to Effect UI DevTools. Production builds keep the default no-op log.
 2. The `test` function in `tests/support/browser.ts` fails a browser test when any frame's log holds a `Failed` or `LayerFailed` entry.
 3. `waitForSettled(page)` checks the message log and the DOM in each frame. It detects initial loads through `.loading-grid`, `.rr-loading`, `[aria-busy="true"]`, and status text that starts with “Loading”. For builds without the message log, it also waits for the DOM to stay unchanged for 300 ms.
-4. During `vite dev`, the DevTools MCP server runs at `http://127.0.0.1:4774/mcp`, and `.mcp.json` registers it. Each top-level page and each review board frame is one session. The map has one frame per named preview. If the port is taken, Vite continues without the server.
+4. During `vite dev`, the DevTools MCP server runs at `http://127.0.0.1:4774/mcp`, and `.mcp.json` registers it. Each top-level page and each review board frame is one session. The map has one frame per named preview. If the port is taken, Vite continues without the server. The Playwright servers set `EVEREST_DEVTOOLS=off` and start no DevTools server, so they do not take the port from `npm run dev`.
 
 ## Visual comparison
 

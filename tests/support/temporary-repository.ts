@@ -21,7 +21,8 @@ export async function temporaryRepository(port: number): Promise<TemporaryReposi
   }
   const env: NodeJS.ProcessEnv = {
     ...process.env, HOME: join(directory, 'home'),
-    EVEREST_TEST_INTEGRATION: '1',
+    // Leaves port 4774 to the `npm run dev` server, as the suite's own server does (playwright.config.ts).
+    EVEREST_TEST_INTEGRATION: '1', EVEREST_DEVTOOLS: 'off',
     GIT_AUTHOR_NAME: 'Test', GIT_AUTHOR_EMAIL: 'test@example.invalid', GIT_COMMITTER_NAME: 'Test', GIT_COMMITTER_EMAIL: 'test@example.invalid',
   };
   delete env.EVEREST_TEST_QUEUE;

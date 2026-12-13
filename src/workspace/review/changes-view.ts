@@ -186,6 +186,8 @@ function agentRow(h: Html.H<Message>, model: Board, row: AgentRow) {
   const action = (kind: 'verify' | 'reject' | 'withdraw' | 'resubmit') => ref && !model.queueBusy
     ? Message.BatchAction({ action: kind, ref, candidate: kind === 'verify' ? batch!.candidate : null }) : null;
   const id = (part: string) => `agent:${row.key}:${part}`;
+  // Null while the queue is busy: Send again is then off, not a button that does nothing.
+  const resubmit = action('resubmit');
 
   // One state button, like Save on the Edits row: Send, then the spinner while the batch waits and while the agent works,
   // then Accept (a save), then the spinner while the queue commits, then the green check.
@@ -218,7 +220,7 @@ function agentRow(h: Html.H<Message>, model: Board, row: AgentRow) {
           onPress: compared ? Message.CompareClosed()
             : Message.CompareBatch({ ref, candidate: live ? null : batch.candidate, variant: batch.input.variants[0] }),
         }).attr('aria-pressed', compared ? 'true' : 'false').children(live ? 'Watch' : 'Compare'),
-        problem && Button(h, { props: { disabled: model.queueBusy }, onPress: action('resubmit') ?? Message.Status({ status: '' }) }).children('Send again'),
+        problem && Button(h, { props: { disabled: !resubmit }, onPress: resubmit ?? undefined }).children('Send again'),
         status === 'blocked' && batch.scope !== 'shared' && ref && Button(h, {
           props: { disabled: model.queueBusy }, onPress: Message.RequestSharedChange({ ref }),
         }).children('Request shared change'),

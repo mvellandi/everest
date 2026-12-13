@@ -8,6 +8,8 @@ import { emailExports } from './src/email/export-plugin.tsx';
 const projectRoot = import.meta.dirname;
 // A candidate preview server (src/workspace/review/queue/dev-server.ts) runs without the queue and the DevTools server.
 const candidate = process.env.EVEREST_CANDIDATE === '1';
+// The Playwright servers set EVEREST_DEVTOOLS=off, so they leave port 4774 to the `npm run dev` server.
+const devtools = !candidate && process.env.EVEREST_DEVTOOLS !== 'off';
 
 export default defineConfig(async ({ command, isPreview }) => ({
   base: './',
@@ -15,7 +17,7 @@ export default defineConfig(async ({ command, isPreview }) => ({
   server: { port: 5173, strictPort: true },
   // Starts the Effect UI DevTools MCP server during `vite dev` only. The bridge mounts the overlay.
   plugins: [
-    tailwindcss(), emailExports(projectRoot), !candidate && DevToolsVite.plugin({ overlay: false, hot: false }),
+    tailwindcss(), emailExports(projectRoot), devtools && DevToolsVite.plugin({ overlay: false, hot: false }),
     command === 'serve' && !isPreview && !candidate && (await import('./src/workspace/review/queue/plugin.ts')).reviewQueuePlugin(projectRoot),
   ],
   publicDir: 'public',
