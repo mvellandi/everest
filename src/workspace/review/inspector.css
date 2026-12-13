@@ -47,7 +47,7 @@
   border-radius: .35rem; background: var(--i-field);
 }
 .inspector .number:focus-within { outline: 1px solid var(--i-ink); }
-.inspector .scrub { display: grid; place-items: center; color: var(--i-muted); cursor: ew-resize; user-select: none; }
+.inspector .scrub { display: grid; place-items: center; margin: 0; padding: 0; border: 0; background: none; font: inherit; color: var(--i-muted); cursor: ew-resize; user-select: none; }
 .inspector .scrub-cursor { margin: 0; padding: 0; border: 0; background: none; overflow: visible; color: var(--i-ink); }
 .inspector .number input { width: 100%; min-width: 0; padding: 0; border: 0; background: none; font: inherit; color: inherit; }
 .inspector .number input:focus { outline: none; }

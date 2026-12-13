@@ -163,6 +163,10 @@ test('the Text section appears only for an element with its own text, and icons 
 
   await inspector.getByRole('group', { name: 'Text alignment' }).getByRole('button', { name: 'Align center' }).hover();
   await expect(page.locator('.tip-popup', { hasText: 'Align center' })).toBeVisible();
+  // A number field shows its name in the same tooltip when the pointer is on its icon.
+  await inspector.getByRole('region', { name: 'Size' }).locator('.number', { has: page.getByRole('textbox', { name: 'Maximum width' }) })
+    .locator('.scrub').hover();
+  await expect(page.locator('.tip-popup', { hasText: 'Maximum width' })).toBeVisible();
 });
 
 test('text style buttons set bold, italic, underline, and strikethrough, and a second click removes the draft', async ({ page }) => {

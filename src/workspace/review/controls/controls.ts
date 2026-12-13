@@ -161,7 +161,9 @@ export function numberInput(c: Ctx, options: {
 }) {
   const { h } = c;
   const field = `inspect-${options.id}`;
-  return NumberField(h, {
+  // The board's tooltip names the field. Its trigger is the scrub icon, a button that only the pointer reaches:
+  // the input carries the same name for the keyboard and assistive technology.
+  return tip(c, `number:${options.id}`, options.label, tooltip => NumberField(h, {
     key: options.id,
     props: {
       value: options.mixed ? null : options.value, min: options.min, max: options.max, step: options.step ?? 1,
@@ -173,13 +175,12 @@ export function numberInput(c: Ctx, options: {
       Committed: () => undefined,
     },
     view: number => number.root(h.div.class('number')).children(
-      // The scrub area is a span, which a Tooltip cannot use as its trigger. It shows the name with `title`.
-      number.scrubArea({ element: h.span.class('scrub').attrs({ title: options.label, 'aria-hidden': 'true' }) })
+      number.scrubArea({ element: tooltip.trigger(h.button.class('scrub').attrs({ type: 'button', tabindex: '-1', 'aria-hidden': 'true' })) })
         .children(icon(h, options.icon, { size: 14 }), number.scrubAreaCursor(h.span.class('scrub-cursor'))?.children(icon(h, options.icon, { size: 14 }))),
       number.input(h.input.id(field).attrs({ 'aria-label': options.label, placeholder: options.placeholder ?? (options.mixed ? 'Mixed' : '') })),
       options.unit && !options.mixed && options.value !== null && h.span.class('unit').children(options.unit),
     ),
-  });
+  }));
 }
 
 /** A section with a title and an add or remove action. Without a value it shows only the title and +. */
