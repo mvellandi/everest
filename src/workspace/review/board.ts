@@ -22,7 +22,7 @@ import { neighbor, reveal, zoomAt } from './map/layout';
 import { closedMap, fitted, fittedAll, layouts, scaleOf, tileOf } from './map/map-state';
 import { mapView, tileButton } from './map/map-view';
 import { closePage, compareVariants, openPage, openTile, proposalForPage, showingMap, tileFor } from './map/pages';
-import { selectorFor } from './selection';
+import { sameElement, selectorFor } from './selection';
 import { closedBatchStatuses, currentRequest, editBatchOf, QueueCommand, reopenRequest, retireClosed, snapshot, unsubmitted } from './queue/board-command';
 import { readReviewCommit, sendQueueOperation } from './queue/client';
 import { BatchRecord, CandidateView, Commit, Reference, TextOption, changeKind, queueChangedEvent, type QueueView } from './queue/protocol';
@@ -99,8 +99,7 @@ function submissionOf(model: Board, entries: readonly Change[]) {
 function elementDrafts(model: Board) {
   const targets = targetsOf(model);
   return unsubmitted(model.changes, model.queue).filter(change => changeKind(change) === 'note' && change.app === model.app && targets.some(({ variant, identity }) =>
-    change.variant === variant && change.element.anchor === identity.anchor && change.element.path === identity.path
-    && (change.scope.instances === 'all' || change.element.reviewKey === identity.reviewKey)));
+    change.variant === variant && sameElement(change.element, identity, change.scope.instances)));
 }
 
 /** The text changes for the selected elements: one per selected variant. */

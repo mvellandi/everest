@@ -10,6 +10,8 @@ export const Identity = Schema.Struct({
   reviewKey: NullableString,
   anchor: Schema.String,
   path: Schema.String,
+  /** The path of every similar element (selection.ts). A record from before it has none. */
+  similar: NullableString.pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
   label: Schema.String,
 });
 

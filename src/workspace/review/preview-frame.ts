@@ -273,7 +273,7 @@ function selectionOf(element: Element): typeof Selection.Type {
   const doc = element.ownerDocument;
   const win = doc.defaultView!;
   const identity = identify(element);
-  const matches = identity.reviewKey ? [...doc.querySelectorAll(selectorFor(identity, 'all'))] : [element];
+  const matches = identity.reviewKey || identity.similar ? [...doc.querySelectorAll(selectorFor(identity, 'all'))] : [element];
   // Read the source values: drafts off, no forced state, no review outlines, and no transitions. Then measure the
   // element as the preview shows it, with its drafts. Each step puts the page back, also when a read fails.
   const readSource = () => {

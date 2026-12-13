@@ -20,7 +20,8 @@ type State = 'idle' | 'processing' | 'agent' | 'accepted' | 'failed';
 type Edits = ReturnType<typeof editsOf>;
 
 function scopeText(change: Change) {
-  return (change.scope.instances === 'all' && change.element.reviewKey ? ` · every ${change.element.reviewId}` : '')
+  const every = change.element.reviewKey ? ` · every ${change.element.reviewId}` : change.element.similar ? ' · every similar element' : '';
+  return (change.scope.instances === 'all' ? every : '')
     + (change.scope.media ? ` · ${mediaLabel(change.scope.media)}` : '')
     + (change.scope.interaction === 'base' ? '' : ` · ${interactionLabel(change.scope.interaction).toLowerCase()}`)
     + (change.action ? ` · ${change.action.label}` : '');

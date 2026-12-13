@@ -8,6 +8,11 @@ export interface ElementIdentity {
   anchor: string;
   /** Child path from the anchor, for example `div.card-header > h3 > a`. Empty when the anchor is selected. */
   path: string;
+  /**
+   * The path that also matches the element at the same place in each similar sibling: `path` without the
+   * `:nth-of-type()` of the nearest step whose parent has more siblings like it. Null when no step repeats.
+   */
+  similar: string | null;
   label: string;
 }
 
@@ -20,12 +25,20 @@ function anchorOf(element: Element) {
   return element.closest('[data-review-id]') ?? element.closest('main') ?? element.ownerDocument.body;
 }
 
-function step(node: Element) {
+function baseStep(node: Element) {
   const classes = [...node.classList].filter(name => plainClass.test(name) && !name.startsWith('data-review')).slice(0, 2);
-  let selector = node.localName + classes.map(name => '.' + CSS.escape(name)).join('');
+  return node.localName + classes.map(name => '.' + CSS.escape(name)).join('');
+}
+
+function step(node: Element) {
   const siblings = node.parentElement ? [...node.parentElement.children].filter(child => child.localName === node.localName) : [];
-  if (siblings.length > 1) selector += `:nth-of-type(${siblings.indexOf(node) + 1})`;
-  return selector;
+  return siblings.length > 1 ? `${baseStep(node)}:nth-of-type(${siblings.indexOf(node) + 1})` : baseStep(node);
+}
+
+/** Whether the parent has another child with the same tag and classes, for example the next card of a list. */
+function repeats(node: Element) {
+  const base = baseStep(node);
+  return [...node.parentElement?.children ?? []].some(child => child !== node && baseStep(child) === base);
 }
 
 export function describe(node: Element) {
@@ -40,22 +53,38 @@ export function describe(node: Element) {
 
 export function identify(element: Element): ElementIdentity {
   const anchor = anchorOf(element);
-  const steps: string[] = [];
-  for (let node: Element | null = element; node && node !== anchor; node = node.parentElement) steps.unshift(step(node));
+  const nodes: Element[] = [];
+  for (let node: Element | null = element; node && node !== anchor; node = node.parentElement) nodes.unshift(node);
+  const steps = nodes.map(step);
+  let repeated = nodes.length - 1;
+  while (repeated >= 0 && !repeats(nodes[repeated])) repeated--;
   const reviewId = anchor.getAttribute('data-review-id');
   return {
     reviewId,
     reviewKey: anchor.getAttribute('data-review-key'),
     anchor: reviewId ? attribute('data-review-id', reviewId) : anchor.localName,
     path: steps.join(' > '),
+    similar: repeated < 0 ? null : steps.map((entry, index) => index === repeated ? baseStep(nodes[index]) : entry).join(' > '),
     label: element === anchor ? describe(anchor) : `${describe(anchor)} › ${describe(element)}`,
   };
 }
 
+/**
+ * `all` matches every instance of a keyed component (the anchor without its key). Without a key, it matches every
+ * similar element (`similar`).
+ */
 export function selectorFor(identity: ElementIdentity, instances: Instances) {
   const key = instances === 'one' && identity.reviewKey ? attribute('data-review-key', identity.reviewKey) : '';
   const base = identity.anchor + key;
-  return identity.path ? `${base} > ${identity.path}` : base;
+  const path = instances === 'all' && !identity.reviewKey ? identity.similar ?? identity.path : identity.path;
+  return path ? `${base} > ${path}` : base;
+}
+
+/** Whether a recorded element is the identity's element, or covers it in the all-instances scope. */
+export function sameElement(element: ElementIdentity, identity: ElementIdentity, instances: Instances) {
+  if (element.anchor !== identity.anchor) return false;
+  if (element.path === identity.path) return instances === 'all' || element.reviewKey === identity.reviewKey;
+  return instances === 'all' && !element.reviewKey && element.similar !== null && element.similar === identity.similar;
 }
 
 /** Ancestors whose class names a page part. Their classes come first as the context of a rule. */

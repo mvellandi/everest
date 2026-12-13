@@ -3,7 +3,7 @@ import { experiences } from '../experiences.dev';
 import { StateAction, type PreviewGroup, type StateStep } from '../manifest';
 import { Change, Scope, changeKind, textScope } from './change-set';
 import { Selection } from './preview-frame';
-import { selectorFor } from './selection';
+import { sameElement, selectorFor } from './selection';
 import { QueueView, Reference, TextOption } from './queue/protocol';
 import { CameraSchema } from './map/gestures';
 import { MapState } from './map/map-state';
@@ -203,8 +203,7 @@ export function currentAction(app: string, variant: string, action: StateAction 
 export function select(model: Board, variant: string, selection: typeof Selection.Type, scope?: Scope): Board {
   const { identity } = selection;
   const previous = model.changes.filter(change => change.app === model.app && change.variant === variant
-    && change.element.anchor === identity.anchor && change.element.path === identity.path
-    && (change.scope.instances === 'all' || change.element.reviewKey === identity.reviewKey)).at(-1);
+    && sameElement(change.element, identity, change.scope.instances)).at(-1);
   const selected = { ...selection, variant, action: actionFor(model.app, variant, selection.context) };
   const chosen = scope ?? previous?.scope ?? defaultScope;
   // Keep the chosen state only when authored rules style it on this element.

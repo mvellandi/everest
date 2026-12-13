@@ -265,6 +265,44 @@ test('icon controls lay out both Field Quest trail links and show mixed values',
   await expect(changes).not.toContainText('flex-direction');
 });
 
+test('Every similar element edits the element at the same place in each Mission section', async ({ page }) => {
+  await page.goto(`${board}&path=%2Fmission`);
+  const sections = frame(page, 'Field Quest').locator('.narrow > section.section');
+  await expect(sections).toHaveCount(3);
+  const inspector = page.getByRole('region', { name: 'Inspector' });
+  const displays = () => sections.evaluateAll(nodes => nodes.map(node => getComputedStyle(node).display));
+  const before = await displays();
+
+  await page.getByRole('button', { name: 'Select element' }).click();
+  await sections.first().getByRole('heading', { level: 2 }).click({ force: true });
+  await waitForSettled(page);
+  await inspector.getByRole('navigation', { name: 'Element path' }).getByRole('button', { name: 'section.section' }).click();
+  await waitForSettled(page);
+  // The sections have no review key: the scope comes from their repeated structure.
+  await inspector.getByRole('button', { name: 'Every similar element' }).click();
+  await waitForSettled(page);
+  await expect(inspector.getByRole('button', { name: '3 elements in Field Quest' })).toBeVisible();
+
+  await inspector.getByRole('group', { name: 'Flow' }).getByRole('button', { name: 'Horizontal' }).click();
+  await waitForSettled(page);
+  await expect.poll(displays).toEqual(['flex', 'flex', 'flex']);
+  expect(before).not.toContain('flex');
+  await expect((await edits(page, 'Field Quest')).getByText('every similar element').first()).toBeAttached();
+  // Save writes one rule for the 3 sections.
+  const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('review-board:changes') ?? '[]')
+    .map(({ element }: { element: { selector: string; rule: string } }) => [element.selector, element.rule]));
+  expect(stored).toEqual([['main > div.wrap > div.narrow > section.section.rule', '.narrow .section']]);
+
+  // Another section's element finds the same edit and its scope.
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Select element' }).click();
+  await sections.nth(2).getByRole('heading', { level: 2 }).click({ force: true });
+  await waitForSettled(page);
+  await inspector.getByRole('navigation', { name: 'Element path' }).getByRole('button', { name: 'section.section' }).click();
+  await waitForSettled(page);
+  await expect(inspector.getByRole('button', { name: '3 elements in Field Quest' })).toBeVisible();
+});
+
 test('the Text section appears only for an element with its own text, and icons have tooltips', async ({ page }) => {
   await page.goto(board);
   await selectMembersTrail(page);

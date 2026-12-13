@@ -52,11 +52,12 @@ function targetSection(c: Ctx, variantName: string) {
     textField(c),
     h.div.class('row').children(
       variantChoice(c),
-      identity.reviewKey && iconChoices(c, {
+      // A keyed component offers its other instances. Another element offers the elements at its place in similar siblings.
+      (identity.reviewKey || selected.matchingCount > 1) && iconChoices(c, {
         id: 'instances', label: 'Elements', value: scope.instances,
         choices: [
           { value: 'one', label: 'This element only', icon: Square },
-          { value: 'all', label: `Every ${identity.reviewId}`, icon: Boxes },
+          { value: 'all', label: identity.reviewKey ? `Every ${identity.reviewId}` : 'Every similar element', icon: Boxes },
         ],
         choose: value => Message.ScopeChanged({ scope: { ...scope, instances: value === 'all' ? 'all' : 'one' } }),
       }),
