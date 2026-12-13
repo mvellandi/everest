@@ -1,7 +1,7 @@
 {
   "live": {
     "eyebrow": "Live session · Field notes 014",
-    "title": "Can your assistant show its work?",
+    "title": "Can your agent show its work?",
     "description": "A working session on source quality, with a demo, a short interview, and audience questions. Mina Rao joins host Theo Hart.",
     "date": "Today · 18:00–18:40 CET",
     "duration": "40 minutes",
@@ -30,7 +30,7 @@
     ]
   },
   "archive": [
-    { "slug": "source-quality", "title": "Can your assistant show its work?", "guest": "Mina Rao", "date": "12 November 2026", "duration": "38 min" },
+    { "slug": "source-quality", "title": "Can your agent show its work?", "guest": "Mina Rao", "date": "12 November 2026", "duration": "38 min" },
     { "slug": "small-evaluations", "title": "A small evaluation set that tells the truth", "guest": "Amara Okafor", "date": "29 October 2026", "duration": "41 min" },
     { "slug": "recovery-drills", "title": "Practice the rollback before you need it", "guest": "Sora Park", "date": "15 October 2026", "duration": "36 min" }
   ]
