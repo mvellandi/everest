@@ -5,7 +5,7 @@
 import { appendFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { sendQueueOperation } from '../../src/workspace/review/queue/client';
-import { queueChangedEvent, type AgentWork, type QueueView } from '../../src/workspace/review/queue/protocol';
+import { queueChangedEvent } from '../../src/workspace/review/queue/protocol';
 import { expect, test, waitForSettled } from '../support/browser';
 import { paddingTop } from '../support/inspector';
 import { temporaryRepository, type TemporaryRepository } from '../support/temporary-repository';
@@ -170,11 +170,11 @@ test('A note goes to an agent: one button shows its state, Watch shows its workt
   await expect(row).toContainText('waiting for the agent');
 
   // The test plays the agent: it claims the batch and edits the stylesheet in the worktree that the queue made.
-  const view = await sendQueueOperation(repository.url, { type: 'history' }) as QueueView;
+  const view = await sendQueueOperation(repository.url, { type: 'history' });
   const queued = view.batches.find(entry => entry.kind === 'agent' && entry.status === 'queued')!;
   expect(queued.scope).toBe('variant/club-web/field-quest');
   const ref = { id: queued.id, revision: queued.revision };
-  const work = await sendQueueOperation(repository.url, { type: 'claimBatch', ref, worker: 'test' }) as AgentWork;
+  const work = await sendQueueOperation(repository.url, { type: 'claimBatch', ref, worker: 'test' });
   await expect(row).toContainText('agent working');
   // Two buttons, as on the Edits row: the state button and Withdraw. Withdraw is off while the agent works.
   await expect(row.locator('.row-actions .state-button')).toHaveCount(2);
@@ -266,10 +266,10 @@ test('On the Map, Save reaches the tile and an agent result previews in place be
   const row = page.locator('.changes .row').filter({ hasText: note });
   await row.getByRole('button', { name: 'Send to the agent' }).click();
   await expect(row).toContainText('waiting for the agent');
-  const view = await sendQueueOperation(repository.url, { type: 'history' }) as QueueView;
+  const view = await sendQueueOperation(repository.url, { type: 'history' });
   const queued = view.batches.find(entry => entry.kind === 'agent' && entry.status === 'queued')!;
   const ref = { id: queued.id, revision: queued.revision };
-  const work = await sendQueueOperation(repository.url, { type: 'claimBatch', ref, worker: 'test' }) as AgentWork;
+  const work = await sendQueueOperation(repository.url, { type: 'claimBatch', ref, worker: 'test' });
   appendFileSync(join(work.path, 'src/club-web/variants/field-quest/field-quest.css'), '\n.field-quest h1 { font-style: italic; }\n');
   await sendQueueOperation(repository.url, { type: 'reportBatch', ref, token: work.token, note: 'Done.' });
   await expect(row).toContainText('ready to accept');

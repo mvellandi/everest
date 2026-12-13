@@ -24,8 +24,8 @@ import { mapView, tileButton } from './map/map-view';
 import { closePage, compareVariants, openPage, openTile, proposalForPage, showingMap, tileFor } from './map/pages';
 import { sameElement, selectorFor } from './selection';
 import { closedBatchStatuses, currentRequest, editBatchOf, QueueCommand, reopenRequest, retireClosed, snapshot, unsubmitted } from './queue/board-command';
-import { readReviewCommit, sendQueueOperation } from './queue/client';
-import { BatchRecord, CandidateView, Commit, Reference, TextOption, changeKind, queueChangedEvent, type QueueView } from './queue/protocol';
+import { readReviewCommit, ReviewQueue } from './queue/client';
+import { BatchRecord, Commit, Reference, changeKind, queueChangedEvent, type QueueView } from './queue/protocol';
 import './board.css';
 
 const widthDevices = {
@@ -121,28 +121,31 @@ function linkedText(before: Board, next: Board) {
     .map(target => newChange(next, target, { text: { before: target.ownText!, after: draft.text!.after } }));
 }
 
-const failure = (error: { cause?: unknown }) => error.cause instanceof Error ? error.cause.message : 'The local queue is unavailable.';
-
-const planText = Command.make('PlanReviewText', {
+/** Asks the queue where a text is and how Save can change it. */
+class PlanText extends Command.Service<PlanText>()('PlanReviewText', {
   args: { key: Schema.String, app: Schema.String, variants: Schema.NonEmptyArray(Schema.String), before: Schema.String },
-}, ({ key, app, variants, before }) =>
-  Effect.tryPromise(async () => Schema.decodeUnknownSync(Schema.Array(TextOption))(
-    await sendQueueOperation(window.location.origin, { type: 'planText', app, variants, before }),
-  )).pipe(Effect.match({
-    onSuccess: options => Message.TextPlanned({ key, options, error: null }),
-    onFailure: error => Message.TextPlanned({ key, options: [], error: failure(error) }),
-  })));
+  success: Message,
+}) {
+  static readonly layer = this.toLayer(Effect.gen(function*() {
+    const queue = yield* ReviewQueue;
+    return ({ key, app, variants, before }) => queue.send({ type: 'planText', app, variants, before }).pipe(Effect.match({
+      onSuccess: options => Message.TextPlanned({ key, options, error: null }),
+      onFailure: error => Message.TextPlanned({ key, options: [], error: error.message }),
+    }));
+  }));
+}
 
 /** Starts the batch's candidate preview. The queue answers when the preview serves pages. */
-const openCandidate = Command.make('OpenReviewCandidate', { args: { ref: Reference } }, ({ ref }) =>
-  Effect.tryPromise(async () => Schema.decodeUnknownSync(CandidateView)(
-    await sendQueueOperation(window.location.origin, { type: 'openCandidate', ref }),
-  )).pipe(Effect.match({
-    onSuccess: view => Message.CompareOpened({ ref, candidate: view.candidate, path: view.path }),
-    onFailure: error => Message.CompareFailed({ ref, error: failure(error) }),
-  })));
+class OpenCandidate extends Command.Service<OpenCandidate>()('OpenReviewCandidate', { args: { ref: Reference }, success: Message }) {
+  static readonly layer = this.toLayer(Effect.gen(function*() {
+    const queue = yield* ReviewQueue;
+    return ({ ref }) => queue.send({ type: 'openCandidate', ref }).pipe(Effect.match({
+      onSuccess: view => Message.CompareOpened({ ref, candidate: view.candidate, path: view.path }),
+      onFailure: error => Message.CompareFailed({ ref, error: error.message }),
+    }));
+  }));
+}
 
-/** Stops the candidate preview. A failure leaves it to stop with the next one or with the dev server. */
 /** Shows a row's done state for two seconds, then removes the row. */
 const finishRow = Command.make('FinishReviewRow', { args: { key: Schema.String } }, ({ key }) =>
   Effect.sleep('2 seconds').pipe(Effect.as(Message.RowFinished({ key }))));
@@ -167,11 +170,13 @@ function newlyReady(model: Board, after: QueueView) {
     && (!open || proposalForPage(model, after, batch)));
 }
 
-const closeCandidate = Command.make('CloseReviewCandidate', {}, () =>
-  Effect.tryPromise(() => sendQueueOperation(window.location.origin, { type: 'closeCandidate' })).pipe(Effect.match({
-    onSuccess: () => Component.noop,
-    onFailure: () => Component.noop,
-  })));
+/** Stops the candidate preview. A failure leaves it to stop with the next one or with the dev server. */
+class CloseCandidate extends Command.Service<CloseCandidate>()('CloseReviewCandidate', {}) {
+  static readonly layer = this.toLayer(Effect.gen(function*() {
+    const queue = yield* ReviewQueue;
+    return () => queue.send({ type: 'closeCandidate' }).pipe(Effect.ignore);
+  }));
+}
 
 /**
  * Ends the comparison when its batch closes, or gets a new revision or candidate. A comparison of an agent's
@@ -184,10 +189,10 @@ function keepCompare(model: Board) {
   if (batch && batch.revision === compare.ref.revision && !closedBatchStatuses.includes(batch.status)) {
     if (compare.candidate === null ? batch.status === 'claimed' : batch.candidate === compare.candidate) return { model, commands: [] };
     if (compare.candidate === null && batch.candidate !== null && batch.status !== 'queued') {
-      return { model: { ...model, compare: { ...compare, candidate: batch.candidate, path: null, error: null } }, commands: [openCandidate.make({ ref: compare.ref })] };
+      return { model: { ...model, compare: { ...compare, candidate: batch.candidate, path: null, error: null } }, commands: [OpenCandidate.make({ ref: compare.ref })] };
     }
   }
-  return { model: { ...model, compare: null }, commands: [closeCandidate.make({})] };
+  return { model: { ...model, compare: null }, commands: [CloseCandidate.make({})] };
 }
 
 /** Asks the queue for the plan of each text group that has none yet. Returns the model with those plans pending. */
@@ -196,7 +201,7 @@ function withPlans(model: Board) {
   if (!groups.length) return { model, commands: [] };
   const textPlans = { ...model.textPlans };
   for (const group of groups) textPlans[group.plan] = { options: null, error: null, choice: null };
-  const commands = groups.map(group => planText.make({
+  const commands = groups.map(group => PlanText.make({
     key: group.plan, app: model.app, variants: group.variants as [string, ...string[]], before: group.before,
   }));
   return { model: { ...model, textPlans }, commands };
@@ -231,7 +236,7 @@ function keepNote(before: Board, next: Board) {
 /** The commands after a move to another page, variant, width, or app. The text plans belong to the app. */
 function moved(before: Board, next: Board) {
   const planned = withPlans(next);
-  const release = before.compare && !next.compare ? [closeCandidate.make({})] : [];
+  const release = before.compare && !next.compare ? [CloseCandidate.make({})] : [];
   return { model: planned.model, commands: [updateLocation(planned.model), ...release, ...keepNote(before, next), ...planned.commands] as const };
 }
 
@@ -400,7 +405,7 @@ const ReviewBoard = Html.component({
       return $.set(next.model).run(...next.commands, focusTools());
     },
     PageEscaped: ($) => {
-      if ($.model.compare) return $.evolve({ compare: null }).run(closeCandidate.make({}));
+      if ($.model.compare) return $.evolve({ compare: null }).run(CloseCandidate.make({}));
       const { open } = $.model.map;
       const next = moved($.model, escaped($.model));
       return $.set(next.model).run(...next.commands, ...(open && !next.model.map.open ? [focusTile(open)] : []));
@@ -650,11 +655,11 @@ const ReviewBoard = Html.component({
       const batch = queue?.batches.find(entry => entry.id === ref.id && entry.revision === ref.revision);
       const variant = openTile($.model)?.id;
       if (!queue || !variant || !batch || !proposalForPage($.model, queue, batch)) return $.model;
-      return $.evolve({ compare: { ref, candidate: batch.candidate, variant, path: null, error: null } }).run(openCandidate.make({ ref }));
+      return $.evolve({ compare: { ref, candidate: batch.candidate, variant, path: null, error: null } }).run(OpenCandidate.make({ ref }));
     },
     CompareBatch: ($, { ref, candidate, variant }) => {
       const next = { ...closePage($.model), compare: { ref, candidate, variant, path: null, error: null }, picking: false };
-      return $.set(next).run(openCandidate.make({ ref }), updateLocation(next), ...keepNote($.model, next));
+      return $.set(next).run(OpenCandidate.make({ ref }), updateLocation(next), ...keepNote($.model, next));
     },
     CompareOpened: ($, { ref, candidate, path }) => {
       const { compare } = $.model;
@@ -673,7 +678,7 @@ const ReviewBoard = Html.component({
       return $.set(next).run(updateLocation(next));
     },
     CompareVariantChosen: ($, { variant }) => $.model.compare ? $.evolve({ compare: { ...$.model.compare, variant } }) : $.model,
-    CompareClosed: ($) => $.evolve({ compare: null }).run(closeCandidate.make({})),
+    CompareClosed: ($) => $.evolve({ compare: null }).run(CloseCandidate.make({})),
     BatchAction: ($, { action, ref, candidate }) => $.model.queueBusy ? $.model
       : $.evolve({ queueBusy: true, status: '', accepting: action === 'verify' ? [ref.id] : [] })
         .run(QueueCommand.make({ action: { type: `${action}Batch`, ref, candidate } })),
@@ -685,7 +690,7 @@ const ReviewBoard = Html.component({
       const request = { variant: change.variant, selector: change.element.selector, token, scroll: true, scope: change.scope, action, linkAll: false, more: [] };
       const width = Width.literals.find(width => width === change.viewport.width) ?? model.width;
       const tile = showingMap(model) ? tileFor(model, change) : null;
-      const release = model.map.open && model.compare ? [closeCandidate.make({})] : [];
+      const release = model.map.open && model.compare ? [CloseCandidate.make({})] : [];
       if (tile) {
         const opened = openPage({ ...model, width }, tile.key);
         // The declared step changes the page, so the page loads again when it closes.
@@ -736,7 +741,7 @@ const ReviewBoard = Html.component({
         model: { ...compared.model, picking: false, compare: {
           ref: { id: ready.id, revision: ready.revision }, candidate: ready.candidate, variant: openTile($.model)?.id ?? ready.input.variants[0], path: null, error: null,
         } },
-        commands: [openCandidate.make({ ref: { id: ready.id, revision: ready.revision } })],
+        commands: [OpenCandidate.make({ ref: { id: ready.id, revision: ready.revision } })],
       } : { model: compared.model, commands: [] };
       const commands = [...planned.commands, ...compared.commands, ...shown.commands, ...done.map(key => finishRow.make({ key }))];
       return commands.length ? $.set(shown.model).run(...commands) : $.set(shown.model);
@@ -869,7 +874,10 @@ const ReviewBoard = Html.component({
 const url = new URL(window.location.href);
 void launchApplication(BrowserHost.mount(ReviewBoard, {
   base: url.origin + '/', initial: readBoard(url), changes: loadChanges(), openedCommit: readReviewCommit(document),
-}, applicationRoot()).pipe(Layer.provide(QueueCommand.layer)), import.meta.hot);
+}, applicationRoot()).pipe(
+  Layer.provide(Layer.mergeAll(QueueCommand.layer, PlanText.layer, OpenCandidate.layer, CloseCandidate.layer)),
+  Layer.provide(ReviewQueue.layer(url.origin)),
+), import.meta.hot);
 
 if (import.meta.hot) {
   import.meta.hot.accept();

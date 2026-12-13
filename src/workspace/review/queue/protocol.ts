@@ -256,6 +256,32 @@ export const Operation = Schema.Union([
 ]);
 export type Operation = typeof Operation.Type;
 
+/**
+ * The answer of each operation, as the queue service (service.ts) returns it. The client (client.ts) decodes each answer
+ * with its schema, so a caller gets a typed value or an error, never unchecked JSON.
+ */
+export const OperationResult = {
+  history: QueueView,
+  list: Schema.Array(Schema.Struct({ batch: BatchRecord, requests: Schema.Array(RequestRecord) })),
+  submit: RequestRecord,
+  withdraw: RequestRecord,
+  dispatch: Schema.Struct({ requests: Schema.Int, batches: Schema.Int }),
+  claimBatch: AgentWork,
+  reportBatch: BatchRecord,
+  blockBatch: BatchRecord,
+  planText: Schema.Array(TextOption),
+  saveText: BatchRecord,
+  saveEdits: BatchRecord,
+  verifyBatch: BatchRecord,
+  rejectBatch: BatchRecord,
+  withdrawBatch: BatchRecord,
+  resubmitBatch: BatchRecord,
+  ledger: Schema.Array(BatchEvent),
+  openCandidate: CandidateView,
+  closeCandidate: Schema.Struct({}),
+} satisfies Record<Operation['type'], Schema.Top>;
+export type OperationResult<T extends Operation['type']> = (typeof OperationResult)[T]['Type'];
+
 export const reviewCommitMeta = 'workspace-review-commit';
 /** The Vite custom event and document event sent after the queue changes. */
 export const queueChangedEvent = 'review-queue:changed';

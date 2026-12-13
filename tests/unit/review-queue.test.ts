@@ -9,6 +9,8 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { queuePath, type BatchRecord, type Operation, type QueueView, type RequestRecord, type Submission } from '../../src/workspace/review/queue/protocol.ts';
 import { queueService } from '../../src/workspace/review/queue/service.ts';
+import { QueueRequestError, ReviewQueue } from '../../src/workspace/review/queue/client.ts';
+import { Effect } from 'effect';
 import { openQueue } from '../../src/workspace/review/queue/store.ts';
 import { baseCommit, styleSubmission as submission, variantOf } from '../support/queue-fixtures.ts';
 
@@ -105,6 +107,32 @@ test('Send to agent makes one batch per request, once, and skips proposals; the 
   // list shows the queued agent batches with their requests, for the webhook task.
   const listed = await (await client.post({ type: 'list' })).json() as { batch: BatchRecord; requests: RequestRecord[] }[];
   expect(listed.map(entry => entry.requests[0].id).sort()).toEqual([style.id, note.id, atlas.id].sort());
+});
+
+test('the typed client decodes each answer of the service, and turns a refusal into a QueueRequestError', async () => {
+  const client = await start();
+  const send = <O extends Operation>(operation: O) => Effect.runPromise(Effect.gen(function*() {
+    const queue = yield* ReviewQueue;
+    return yield* queue.send(operation);
+  }).pipe(Effect.provide(ReviewQueue.layer(client.address))));
+
+  const request = await send({ type: 'submit', submission });
+  expect(request.status).toBe('queued');
+  const idea = await send({ type: 'submit', submission: variantOf(submission, { key: 'idea', note: 'An idea.' }) });
+  expect((await send({ type: 'withdraw', ref: idea })).status).toBe('withdrawn');
+  expect(await send({ type: 'dispatch' })).toEqual({ requests: 1, batches: 1 });
+  const [listed] = await send({ type: 'list' });
+  expect(listed.requests[0].id).toBe(request.id);
+  const view = await send({ type: 'history' });
+  expect(view.batches.map(batch => batch.input.app)).toEqual(['club-web']);
+  expect((await send({ type: 'withdrawBatch', ref: listed.batch })).status).toBe('withdrawn');
+
+  const refused = await Effect.runPromise(Effect.gen(function*() {
+    const queue = yield* ReviewQueue;
+    return yield* Effect.flip(queue.send({ type: 'dispatch' }));
+  }).pipe(Effect.provide(ReviewQueue.layer(client.address))));
+  expect(refused).toBeInstanceOf(QueueRequestError);
+  expect(refused.message).toBe('No request is waiting for the agent.');
 });
 
 test('a text request may change shared files; a shared change request has the shared scope', async () => {

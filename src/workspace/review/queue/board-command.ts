@@ -2,8 +2,8 @@ import { Command } from 'effect/ui';
 import { Effect, Schema } from 'effect';
 import { Message } from '../board-message';
 import { loadChanges, saveChanges, type Change } from '../change-set';
-import { sendQueueOperation } from './client';
-import { BatchRecord, Commit, Draft, EditInput, QueueView, Reference, RequestRecord, decode, type Submission } from './protocol';
+import { ReviewQueue } from './client';
+import { BatchRecord, Commit, Draft, EditInput, QueueView, Reference, RequestRecord, type Submission } from './protocol';
 
 const Action = Schema.Union([
   Schema.Struct({ type: Schema.Literal('history') }),
@@ -102,93 +102,94 @@ export function retireClosed(changes: readonly Change[], view: QueueView) {
   return changes.filter(change => !closed.some(request => holds(request, change)) && !batches.some(batch => inBatch(batch, change)));
 }
 
-async function withRetryKey(input: Omit<Submission, 'key'>): Promise<Submission> {
+/** The submission with its retry key: the SHA-256 of its content, so that sending it again finds the same request. */
+const withRetryKey = (input: Omit<Submission, 'key'>) => Effect.promise(async (): Promise<Submission> => {
   const data = new TextEncoder().encode(JSON.stringify(input));
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', data));
   return { ...input, key: [...digest].map(byte => byte.toString(16).padStart(2, '0')).join('') };
-}
+});
 
 export class QueueCommand extends Command.Service<QueueCommand>()('ReviewQueue', {
   args: { action: Action },
   success: Message,
 }) {
-  static readonly layer = this.toLayer(({ action }) => {
-    const place = action.type === 'saveEdits' ? 'save' : action.type === 'sync' || action.type === 'history' ? 'sync' : 'changes';
-    return Effect.tryPromise(async signal => {
-      const post = (operation: Parameters<typeof sendQueueOperation>[1]) => sendQueueOperation(window.location.origin, operation, signal);
-      let status = '';
-      let tone: 'success' | 'error' | 'info' = 'success';
-      if (action.type === 'submit') {
-        const { baseCommit, sets } = action;
-        const results: RequestRecord[] = [];
-        for (const { changes, existing } of sets) {
-          const [first] = changes;
-          const same = existing?.submission.baseCommit === baseCommit && existing.submission.changes.length === changes.length &&
-            changes.every(change => existing.submission.changes.some(saved => sameDraft(change, saved)));
-          const submission = same ? existing.submission : await withRetryKey({
-            version: 4, kind: 'review-change-set', authorization: 'reviewer', baseCommit,
-            app: first.app, variant: first.variant, changes,
-            ...(existing ? { replaces: { id: existing.id, revision: existing.revision } } : {}),
+  /** Requires the queue client (`ReviewQueue`). The board provides `ReviewQueue.layer(window.location.origin)`. */
+  static readonly layer = this.toLayer(Effect.gen(function*() {
+    const queue = yield* ReviewQueue;
+    return ({ action }) => {
+      const place = action.type === 'saveEdits' ? 'save' : action.type === 'sync' || action.type === 'history' ? 'sync' : 'changes';
+      return Effect.gen(function*() {
+        let status = '';
+        let tone: 'success' | 'error' | 'info' = 'success';
+        if (action.type === 'submit') {
+          const { baseCommit, sets } = action;
+          const results: RequestRecord[] = [];
+          for (const { changes, existing } of sets) {
+            const [first] = changes;
+            const same = existing?.submission.baseCommit === baseCommit && existing.submission.changes.length === changes.length &&
+              changes.every(change => existing.submission.changes.some(saved => sameDraft(change, saved)));
+            const submission = same ? existing.submission : yield* withRetryKey({
+              version: 4, kind: 'review-change-set', authorization: 'reviewer', baseCommit,
+              app: first.app, variant: first.variant, changes,
+              ...(existing ? { replaces: { id: existing.id, revision: existing.revision } } : {}),
+            });
+            results.push(yield* queue.send({ type: 'submit', submission }));
+          }
+          // Send: a reviewer's request goes to the agent at once.
+          if (results.some(result => result.status === 'queued')) yield* queue.send({ type: 'dispatch' });
+          status = results.length > 1 ? `Sent ${results.length} requests to the agent.` : 'Sent to the agent.';
+        } else if (action.type === 'authorize') {
+          const { id, revision, submission: { key: _key, ...input } } = action.request;
+          const submission = yield* withRetryKey({ ...input, authorization: 'reviewer', replaces: { id, revision } });
+          yield* queue.send({ type: 'submit', submission });
+          yield* queue.send({ type: 'dispatch' });
+          status = 'Proposal sent to the agent.';
+        } else if (action.type === 'withdraw') {
+          yield* queue.send({ type: 'withdraw', ref: action.ref });
+          status = 'Request withdrawn. It is in History.';
+        } else if (action.type === 'saveEdits') {
+          const batch = yield* queue.send({ type: 'saveEdits', input: action.input });
+          status = batchStatus(batch);
+          tone = batchTone(batch);
+        } else if (action.type === 'shared') {
+          const { request, reason, baseCommit } = action;
+          const { changes } = request.submission;
+          const notes = [...new Set(changes.flatMap(change => change.note ? [change.note] : []))];
+          const note = `Add the shared change that this request needs: ${reason}` + (notes.length ? ` Request: ${notes.join(' ')}` : '');
+          const { key: _key, replaces: _replaces, ...input } = request.submission;
+          // One note for every element of the request, as one group.
+          const elements = changes.filter((change, index) => changes.findIndex(other => other.element.selector === change.element.selector) === index);
+          const group = elements.length > 1 ? crypto.randomUUID() : null;
+          const updatedAt = new Date().toISOString();
+          const submission = yield* withRetryKey({
+            ...input, baseCommit, authorization: 'reviewer', scope: 'shared',
+            changes: elements.map(change => ({ ...change, id: crypto.randomUUID(), updatedAt, style: null, text: null, note, group })),
           });
-          results.push(decode(RequestRecord, await post({ type: 'submit', submission })));
+          yield* queue.send({ type: 'submit', submission });
+          yield* queue.send({ type: 'dispatch' });
+          status = 'Shared change sent to the agent. After it is committed, send the blocked change again.';
+        } else if (action.type === 'verifyBatch' || action.type === 'rejectBatch' || action.type === 'withdrawBatch' || action.type === 'resubmitBatch') {
+          const batch = action.type === 'verifyBatch'
+            ? yield* queue.send({ type: action.type, ref: action.ref, candidate: action.candidate! })
+            : yield* queue.send({ type: action.type, ref: action.ref });
+          status = batchStatus(batch);
+          tone = batchTone(batch);
         }
-        // Send: a reviewer's request goes to the agent at once.
-        if (results.some(result => result.status === 'queued')) await post({ type: 'dispatch' });
-        status = results.length > 1 ? `Sent ${results.length} requests to the agent.` : 'Sent to the agent.';
-      } else if (action.type === 'authorize') {
-        const { id, revision, submission: { key: _key, ...input } } = action.request;
-        const submission = await withRetryKey({ ...input, authorization: 'reviewer', replaces: { id, revision } });
-        await post({ type: 'submit', submission });
-        await post({ type: 'dispatch' });
-        status = 'Proposal sent to the agent.';
-      } else if (action.type === 'withdraw') {
-        await post({ type: 'withdraw', ref: action.ref });
-        status = 'Request withdrawn. It is in History.';
-      } else if (action.type === 'saveEdits') {
-        const batch = decode(BatchRecord, await post({ type: 'saveEdits', input: action.input }));
-        status = batchStatus(batch);
-        tone = batchTone(batch);
-      } else if (action.type === 'shared') {
-        const { request, reason, baseCommit } = action;
-        const { changes } = request.submission;
-        const notes = [...new Set(changes.flatMap(change => change.note ? [change.note] : []))];
-        const note = `Add the shared change that this request needs: ${reason}` + (notes.length ? ` Request: ${notes.join(' ')}` : '');
-        const { key: _key, replaces: _replaces, ...input } = request.submission;
-        // One note for every element of the request, as one group.
-        const elements = changes.filter((change, index) => changes.findIndex(other => other.element.selector === change.element.selector) === index);
-        const group = elements.length > 1 ? crypto.randomUUID() : null;
-        const updatedAt = new Date().toISOString();
-        const submission = await withRetryKey({
-          ...input, baseCommit, authorization: 'reviewer', scope: 'shared',
-          changes: elements.map(change => ({ ...change, id: crypto.randomUUID(), updatedAt, style: null, text: null, note, group })),
-        });
-        await post({ type: 'submit', submission });
-        await post({ type: 'dispatch' });
-        status = 'Shared change sent to the agent. After it is committed, send the blocked change again.';
-      } else if (action.type === 'verifyBatch' || action.type === 'rejectBatch' || action.type === 'withdrawBatch' || action.type === 'resubmitBatch') {
-        const batch = decode(BatchRecord, action.type === 'verifyBatch'
-          ? await post({ type: action.type, ref: action.ref, candidate: action.candidate! })
-          : await post({ type: action.type, ref: action.ref }));
-        status = batchStatus(batch);
-        tone = batchTone(batch);
-      }
-      const queue = decode(QueueView, await post({ type: 'history' }));
-      const saved = loadChanges();
-      const remaining = retireClosed(saved, queue);
-      let cleanupFailed = false;
-      if (remaining.length !== saved.length) {
-        try {
-          saveChanges(remaining);
-        } catch {
-          cleanupFailed = true;
+        const view = yield* queue.send({ type: 'history' });
+        const saved = loadChanges();
+        const remaining = retireClosed(saved, view);
+        let cleanupFailed = false;
+        if (remaining.length !== saved.length) {
+          try {
+            saveChanges(remaining);
+          } catch {
+            cleanupFailed = true;
+          }
         }
-      }
-      return Message.QueueUpdated({ queue, status, place, tone, cleanupFailed });
-    }).pipe(Effect.catch(cause => Effect.succeed(Message.QueueFailed({
-      place,
-      status: cause.cause instanceof Error ? cause.cause.message : 'The local queue is unavailable.',
-    }))));
-  });
+        return Message.QueueUpdated({ queue: view, status, place, tone, cleanupFailed });
+      }).pipe(Effect.catchTag('QueueRequestError', error => Effect.succeed(Message.QueueFailed({ place, status: error.message }))));
+    };
+  }));
 }
 
 function batchTone(batch: BatchRecord) {
