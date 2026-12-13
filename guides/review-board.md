@@ -157,6 +157,17 @@ The board, Save, and agents read one contract. `npm run review:contract` prints 
 4. In the pages, mark the main element with `data-route-id`, reviewable components with `data-review-id`, and repeated instances with `data-review-key` (a stable data key). Mark a page for a missing record with `data-review-id="not-found"`.
 5. Add named previews to the manifest links, and journey tests under `tests/previews/`.
 
+## Find where a style is set (agents)
+
+The inspector shows values, not the rules that set them. Agents find the rule with `npm run review:source`. It opens the variant page without the board, so without drafts, and asks Chrome (DevTools Protocol) which declaration gives the element its value. It prints JSON: the declaration as written (`clamp()`, `var()`), its file and line, the declarations that it overrides with their specificity and `@layer` or `@media`, and where each theme variable that it reads is set. It also records the commit, viewport, theme, and state.
+
+```sh
+npm run review:source -- --change change.json --property color      # a change record or a submission from the queue
+npm run review:source -- --variant pocket-atlas --path /live --selector '.tabs-list' --property margin-left --state hover
+```
+
+A shorthand or a logical property counts for its longhands: `margin-left` finds `margin-inline: auto`. `"kind": "inherited"` names the ancestor; `"kind": "none"` means the initial value. `"kind": "unknown"` (several `!important` declarations across layers) and `"line": null` (for example a rule that Tailwind adds to `main.css`) mean that the tool is not certain. Use it on demand: a request whose source is not clear, a Save that a stronger rule blocks, a result that does not match the preview. Its result does not change a batch's write scope.
+
 ## Known limits
 
 - The map shows named previews only. Use Play or Compare for another route.

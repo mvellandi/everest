@@ -17,6 +17,7 @@
     "test:visual:baseline": "node scripts/visual-baseline.mjs",
     "test:visual": "playwright test --config playwright.visual.config.ts",
     "review:contract": "node scripts/review-contract.mjs",
+    "review:source": "node --disable-warning=ExperimentalWarning --experimental-strip-types scripts/review-source.ts",
     "review:queue": "node --disable-warning=ExperimentalWarning --experimental-strip-types scripts/review-queue.ts",
     "previews:list": "node scripts/list-previews.mjs",
     "spec:check": "node specs/quint/check.mjs",

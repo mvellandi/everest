@@ -19,7 +19,8 @@ export default defineConfig({
     { name: 'desktop', use: { viewport: { width: 1440, height: 1000 } } },
   ],
   webServer: {
-    command: `npm run dev -- --host 127.0.0.1 --port ${port} --strictPort`,
+    // Vite 8 refuses a second dev process of the project; --bypass-lock lets the suite run beside `npm run dev`.
+    command: `npm run dev -- --host 127.0.0.1 --port ${port} --strictPort --bypass-lock`,
     cwd: process.env.VISUAL_SERVER_DIR ?? '.',
     env: { EVEREST_DEVTOOLS: 'off' },
     url: baseURL,

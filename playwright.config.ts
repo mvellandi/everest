@@ -8,7 +8,8 @@ export default defineConfig({
   testDir: './tests/previews',
   use: { baseURL },
   webServer: {
-    command: `npm run dev -- --host 127.0.0.1 --port ${port} --strictPort`,
+    // Vite 8 refuses a second dev process of the project; --bypass-lock lets the suite run beside `npm run dev`.
+    command: `npm run dev -- --host 127.0.0.1 --port ${port} --strictPort --bypass-lock`,
     url: baseURL,
     // The suite does not use the DevTools server. Without it, the suite and `npm run dev` can run at the same time.
     env: { EVEREST_TEST_QUEUE: 'memory', EVEREST_DEVTOOLS: 'off' },
