@@ -64,6 +64,89 @@ The board's own copy of each change (its local draft) also records `element.stat
 
 **CSS and runtime** in the inspector shows the log entry number, the Model, and the props of the selected element's instance.
 
+## Inspector controls
+
+What each inspector section and control does, made from `src/workspace/review/controls/catalog.ts`. After a change to the catalog, run `npm run review:contract -- --guide` to write these tables again; a unit test fails while they differ. Agents read the same catalog with `npm run review:contract -- --json` (`controls`).
+
+<!-- controls:start -->
+| Section | Shows | For a group | Properties |
+|---|---|---|---|
+| Target | Always. A group shows the element count, a chip for each element, Elements, and Widths. | yes | — |
+| Layout | For an element with child elements, or with a flex or grid layout. A group: when every element has child elements. | yes | `display`, `flex-direction`, `flex-wrap`, `align-items`, `justify-content`, `justify-items`, `gap` |
+| In parent | For one element in a flex or grid parent, or a block in a block parent. Not for a group. | no | `align-self`, `justify-self` |
+| Size | For one element. Not for a group. | no | `width`, `max-width`, `height`, `flex-grow` |
+| Space | Always. | yes | `padding-top`, `padding-right`, `padding-bottom`, `padding-left`, `margin-top`, `margin-right`, `margin-bottom`, `margin-left` |
+| Appearance | Always. | yes | `opacity`, `border-radius` |
+| Fill | Always. Without a fill, only its Add button shows. | yes | `background-color` |
+| Border | Always. Without a border, only its Add button shows. | yes | `border-style`, `border-width`, `border-color` |
+| Text | For an element with its own text. A group: when every element has its own text. | yes | `font-size`, `font-weight`, `font-style`, `text-decoration-line`, `line-height`, `letter-spacing`, `color`, `text-align` |
+| Focus ring | In the Focus state only. Without a ring, only its Add button shows. | yes | `outline-style`, `outline-width`, `outline-color`, `outline-offset` |
+| Note | Always. | yes | — |
+
+| Section | Control | Kind | Writes | Values |
+|---|---|---|---|---|
+| Target | Variants | scope | — | This variant, or All variants: the matching element in each focused variant |
+| Target | Elements | scope | — | This element only; Every (component) or Every similar element; Every (tag.class) on this page |
+| Target | Widths | scope | — | every width, or one media range: phone, tablet, desktop |
+| Target | State | scope | — | Base, Hover, Focus, Pressed: the states that source rules style on the element |
+| Target | Text | text | — | the element's own text; a text draft, saved to source or sent to an agent |
+| Layout | Flow | choice | `display`, `flex-direction` | No layout (block), Vertical (flex column), Horizontal (flex row), Grid |
+| Layout | Wrap | toggle | `flex-wrap` | wrap or nowrap; for a flex row or column |
+| Layout | Alignment | matrix | `align-items`, `justify-content`, `justify-items` | start, center, or end on each axis |
+| Layout | Gap | number | `gap` | px, 0 or more |
+| Layout | Space between | toggle | `justify-content` | space-between, or start; for a flex row or column |
+| In parent | Horizontal position | choice | `align-self`, `justify-self` | Left, Center, or Right in the parent; a second click follows the parent |
+| In parent | Vertical position | choice | `align-self`, `justify-self` | Top, Middle, or Bottom of the parent; a second click follows the parent |
+| In parent | Horizontal position | choice | `margin-left`, `margin-right`, `display`, `width` | Left, Center, or Right in a block parent: automatic side margins, with a block display and a content width when needed |
+| In parent | Select the parent | action | — | selects the flex parent, whose Layout sets the position along its row or column |
+| Size | Width | number | `width`, `flex-grow` | px; only in the Fixed mode |
+| Size | Width mode | choice | `width`, `flex-grow` | Fixed (px), Hug contents (fit-content), Fill container (flex-grow 1, or stretch) |
+| Size | Maximum width | number | `max-width` | px; empty for none |
+| Size | Height | number | `height`, `flex-grow` | px; only in the Fixed mode |
+| Size | Height mode | choice | `height`, `flex-grow` | Fixed (px), Hug contents (fit-content), Fill container (flex-grow 1, or stretch) |
+| Space | Vertical padding | number | `padding-top`, `padding-bottom` | px for the top and the bottom, 0 or more |
+| Space | Horizontal padding | number | `padding-left`, `padding-right` | px for the left and the right, 0 or more |
+| Space | Padding top | number | `padding-top` | px for one side; shows after Each side |
+| Space | Padding bottom | number | `padding-bottom` | px for one side; shows after Each side |
+| Space | Padding left | number | `padding-left` | px for one side; shows after Each side |
+| Space | Padding right | number | `padding-right` | px for one side; shows after Each side |
+| Space | Each side of the padding | toggle | — | shows one field for each side, or one for each pair |
+| Space | Vertical margin | number | `margin-top`, `margin-bottom` | px for the top and the bottom |
+| Space | Horizontal margin | number | `margin-left`, `margin-right` | px for the left and the right |
+| Space | Margin top | number | `margin-top` | px for one side; shows after Each side |
+| Space | Margin bottom | number | `margin-bottom` | px for one side; shows after Each side |
+| Space | Margin left | number | `margin-left` | px for one side; shows after Each side |
+| Space | Margin right | number | `margin-right` | px for one side; shows after Each side |
+| Space | Each side of the margin | toggle | — | shows one field for each side, or one for each pair |
+| Appearance | Opacity | number | `opacity` | 0 to 100 % |
+| Appearance | Corner radius | number | `border-radius` | px, 0 or more |
+| Fill | Add fill | action | `background-color` | #ffffff |
+| Fill | Remove fill | action | `background-color` | transparent |
+| Fill | Fill color | color | `background-color` | a hex color, or a theme color by name (var(--name)) |
+| Border | Add border | action | `border-style`, `border-width` | solid, 1px |
+| Border | Remove border | action | `border-style` | none |
+| Border | Border color | color | `border-color` | a hex color, or a theme color by name (var(--name)) |
+| Border | Border width | number | `border-width` | px, 0 or more |
+| Text | Font size | number | `font-size` | px, 1 or more |
+| Text | Font weight | number | `font-weight` | 100 to 900, in steps of 100 |
+| Text | Line height | number | `line-height` | a factor of the font size; empty for normal |
+| Text | Letter spacing | number | `letter-spacing` | % of the font size, written in em |
+| Text | Bold | toggle | `font-weight` | bold on (700, or the source weight when it is bold) or off (400) |
+| Text | Italic | toggle | `font-style` | italic or normal |
+| Text | Underline | toggle | `text-decoration-line` | adds or removes underline |
+| Text | Strikethrough | toggle | `text-decoration-line` | adds or removes line-through |
+| Text | Text color | color | `color` | a hex color, or a theme color by name (var(--name)) |
+| Text | Text alignment | choice | `text-align` | start, center, end, justify |
+| Focus ring | Add focus ring | action | `outline-style`, `outline-width` | solid, 2px |
+| Focus ring | Remove focus ring | action | `outline-style` | none |
+| Focus ring | Focus ring color | color | `outline-color` | a hex color, or a theme color by name (var(--name)) |
+| Focus ring | Focus ring width | number | `outline-width` | px |
+| Focus ring | Focus ring offset | number | `outline-offset` | px |
+| Note | Note | text | — | a change that the controls cannot express, for an agent |
+| Note | Save note | action | — | adds the note as a draft row |
+| Note | Request change | action | — | saves the note and sends it to an agent |
+<!-- controls:end -->
+
 ## Add an app or a variant to the board
 
 The board, Save, and agents read one contract. `npm run review:contract` prints what each app and variant supports (view, inspect, save, agent scope) and checks the declarations against the files. `-- --json` prints the same catalog for agents; `-- --schema` prints its JSON Schema. Run it after each step below. It exits with an error when a declaration would make a board operation fail.

@@ -14,7 +14,7 @@ import { ThemeColorSelect, sharedColors } from './theme-colors';
 
 export interface Ctx { h: Html.H<Message>; model: Board; selected: Selected }
 type ControlCtx = Pick<Ctx, 'h' | 'model'>;
-type Child = View.Input<Message>;
+export type Child = View.Input<Message>;
 type TipParts = Parameters<Parameters<typeof Tooltip<Message>>[1]['view']>[0];
 
 /**

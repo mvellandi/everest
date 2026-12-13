@@ -13,13 +13,14 @@ import { icon } from '../../ui/icon';
 import { findChange, interactionsOf, sourceValue, targetsOf, valuesFor, type Selected } from './board-state';
 import { Message } from './board-message';
 import { Interaction, interactionLabel, mediaOptions } from './change-set';
+import { controlOf, sectionOf } from './controls/catalog';
 import { editableProperties } from './properties';
 import { placeOf, selectorFor, type Instances } from './selection';
 import { textField } from './text-field';
 import { variantChoice } from './variant-choice';
 import {
   alignmentMatrix, colorInput, iconAction, iconChoices, set, iconToggle, numberInput, optionalSection, read, resetAction, tip,
-  type Ctx,
+  type Child, type Ctx,
 } from './controls/controls';
 import {
   alignmentOf, alignmentStyles, blockMargins, blockPosition, distributeProperty, flowOf, flowStyles, boldWeight, hasLine, isBold, isItalic, lengths, normalize, pixels, px,
@@ -29,6 +30,16 @@ import './inspector.css';
 
 const widthIcons = [MoveHorizontal, Smartphone, Tablet, Monitor];
 const stateIcons = { base: MousePointer2Off, hover: MousePointer2, focus: ScanLine, pressed: MousePointerClick };
+
+/** A property section from the control catalog: its title, its reset button when a property has a draft, and the controls. */
+function sectionView(c: Ctx, id: string, ...controls: Child[]) {
+  const { h } = c;
+  const { title, properties, reset } = sectionOf(id);
+  return h.section.class('group').attr('aria-label', title).children(
+    h.header(h.h3(title), reset && resetAction(c, [...properties], reset)),
+    ...controls,
+  );
+}
 
 function targetSection(c: Ctx, variantName: string) {
   const { h, model, selected } = c;
@@ -61,7 +72,7 @@ function targetSection(c: Ctx, variantName: string) {
         }),
       widthsChoice(c),
       selected.states.length > 0 && iconChoices(c, {
-        id: 'interaction', label: 'State', value: scope.interaction,
+        ...controlOf('interaction'), value: scope.interaction,
         choices: interactionsOf(selected).map(state => ({ value: state, label: interactionLabel(state), icon: stateIcons[state] })),
         choose: value => Message.ScopeChanged({ scope: { ...scope, interaction: Interaction.literals.find(state => state === value) ?? 'base' } }),
       }),
@@ -87,7 +98,7 @@ function instancesChoice(c: Ctx, options: { every: string | null; classed: strin
   const { scope } = c.model;
   const scopes = ['one', 'all', 'class'] as const;
   return iconChoices(c, {
-    id: 'instances', label: 'Elements', value: scope.instances,
+    ...controlOf('instances'), value: scope.instances,
     choices: [
       { value: 'one', label: 'This element only', icon: Square },
       ...options.every ? [{ value: 'all', label: options.every, icon: Boxes }] : [],
@@ -100,7 +111,7 @@ function instancesChoice(c: Ctx, options: { every: string | null; classed: strin
 function widthsChoice(c: Ctx) {
   const { scope } = c.model;
   return iconChoices(c, {
-    id: 'widths', label: 'Widths', value: scope.media,
+    ...controlOf('widths'), value: scope.media,
     choices: mediaOptions.map((option, index) => ({ value: option.value, label: option.label, icon: widthIcons[index] })),
     choose: value => Message.ScopeChanged({ scope: { ...scope, media: value } }),
   });
@@ -144,11 +155,10 @@ function layoutSection(c: Ctx) {
   // A layout arranges child elements. Without them, the section shows only for an element that already has a layout.
   // A group shows layout when every element is a container.
   if (!everyPicked(c, target => target.hasChildren) && flow === 'block' && !flowMixed) return null;
-  return h.section.class('group').attr('aria-label', 'Layout').children(
-    h.header(h.h3('Layout'), resetAction(c, ['display', 'flex-direction', 'flex-wrap', 'align-items', 'justify-content', 'justify-items', 'gap'], 'layout')),
+  return sectionView(c, 'layout', 
     h.div.class('row').children(
       iconChoices(c, {
-        id: 'flow', label: 'Flow', value: flowMixed ? null : flow,
+        ...controlOf('flow'), value: flowMixed ? null : flow,
         choices: [
           { value: 'block', label: 'No layout', icon: SquareDashed },
           { value: 'vertical', label: 'Vertical', icon: ArrowDown },
@@ -158,7 +168,7 @@ function layoutSection(c: Ctx) {
         choose: value => set(flowStyles(value as Flow)),
       }),
       (flow === 'horizontal' || flow === 'vertical') && iconToggle(c, {
-        id: 'wrap', label: 'Wrap', icon: WrapText, pressed: wrap.mixed ? 'mixed' : wrap.value === 'wrap',
+        ...controlOf('wrap'), icon: WrapText, pressed: wrap.mixed ? 'mixed' : wrap.value === 'wrap',
         message: set([{ property: 'flex-wrap', value: wrap.value === 'wrap' ? 'nowrap' : 'wrap' }]),
       }),
     ),
@@ -170,12 +180,12 @@ function layoutSection(c: Ctx) {
       h.div.class('stack').children(
         h.div.class('row').children(
           numberInput(c, {
-            id: 'gap', label: 'Gap', icon: flow === 'vertical' ? BetweenHorizontalStart : BetweenVerticalStart,
+            ...controlOf('gap'), icon: flow === 'vertical' ? BetweenHorizontalStart : BetweenVerticalStart,
             ...lengthField(gap), min: 0, unit: 'px',
             styles: value => [{ property: 'gap', value: px(value) }],
           }),
           distribute && iconToggle(c, {
-            id: 'space-between', label: 'Space between', icon: AlignHorizontalSpaceBetween,
+            ...controlOf('space-between'), icon: AlignHorizontalSpaceBetween,
             pressed: alignment.some(({ property, mixed }) => property === distribute && mixed) ? 'mixed' : spaced,
             message: set([{ property: distribute, value: spaced ? 'start' : 'space-between' }]),
           }),
@@ -187,11 +197,11 @@ function layoutSection(c: Ctx) {
 
 const spaces = {
   padding: {
-    name: 'padding', min: 0, vertical: PanelTopBottomDashed, horizontal: PanelLeftRightDashed,
+    min: 0, vertical: PanelTopBottomDashed, horizontal: PanelLeftRightDashed,
     top: PanelTopDashed, bottom: PanelBottomDashed, left: PanelLeftDashed, right: PanelRightDashed,
   },
   margin: {
-    name: 'margin', min: undefined, vertical: AlignVerticalSpaceAround, horizontal: AlignHorizontalSpaceAround,
+    min: undefined, vertical: AlignVerticalSpaceAround, horizontal: AlignHorizontalSpaceAround,
     top: ArrowUpToLine, bottom: ArrowDownToLine, left: ArrowLeftToLine, right: ArrowRightToLine,
   },
 } as const;
@@ -200,8 +210,7 @@ const sideNames = ['top', 'bottom', 'left', 'right'] as const;
 /** One field for each pair of opposite sides, or one for each side. A pair with two values shows both, as `16, 0`. */
 function spaceInputs(c: Ctx, space: 'padding' | 'margin') {
   const { h, model } = c;
-  const { name, min, ...icons } = spaces[space];
-  const title = space === 'padding' ? 'Padding' : 'Margin';
+  const { min, ...icons } = spaces[space];
   const expanded = model.sides.includes(space);
   const field = (id: 'vertical' | 'horizontal' | typeof sideNames[number], sides: typeof sideNames[number][]) => {
     const values = sides.map(side => read(c, `${space}-${side}`));
@@ -212,7 +221,7 @@ function spaceInputs(c: Ctx, space: 'padding' | 'margin') {
     const numeric = !entries.includes('Auto');
     const pair = id === 'vertical' || id === 'horizontal';
     return numberInput(c, {
-      id: `${space}-${id}`, label: pair ? `${id === 'vertical' ? 'Vertical' : 'Horizontal'} ${name}` : `${title} ${id}`, icon: icons[id],
+      ...controlOf(`${space}-${id}`), icon: icons[id],
       value: numeric ? pixels(values[0].value) ?? 0 : null, mixed: mixed || uneven,
       placeholder: mixed ? undefined : uneven ? entries.join(', ') : numeric ? undefined : 'Auto',
       min, unit: 'px', styles: value => sides.map(side => ({ property: `${space}-${side}`, value: px(value) })),
@@ -222,15 +231,13 @@ function spaceInputs(c: Ctx, space: 'padding' | 'margin') {
     h.div.class('row').children(expanded
       ? sideNames.map(side => field(side, [side]))
       : [field('vertical', ['top', 'bottom']), field('horizontal', ['left', 'right'])]),
-    iconToggle(c, { id: `${space}-sides`, label: `Each side of the ${name}`, icon: Scan, pressed: expanded, message: Message.SidesToggled({ space }) }),
+    iconToggle(c, { ...controlOf(`${space}-sides`), icon: Scan, pressed: expanded, message: Message.SidesToggled({ space }) }),
   );
 }
 
 function spaceSection(c: Ctx) {
   const { h } = c;
-  const properties = (['padding', 'margin'] as const).flatMap(space => sideNames.map(side => `${space}-${side}`));
-  return h.section.class('group').attr('aria-label', 'Space').children(
-    h.header(h.h3('Space'), resetAction(c, properties, 'space')),
+  return sectionView(c, 'space', 
     spaceInputs(c, 'padding'),
     spaceInputs(c, 'margin'),
   );
@@ -297,7 +304,7 @@ function parentSection(c: Ctx) {
         id: 'reset:block-position', label: 'Reset position in parent', icon: RotateCcw, message: set(resets),
       })),
       h.div.class('row').children(iconChoices(c, {
-        id: 'block-x', ...selfChoices.x, value: blockPosition(read(c, 'margin-left').keywords, read(c, 'margin-right').keywords),
+        ...selfChoices.x, ...controlOf('block-x'), value: blockPosition(read(c, 'margin-left').keywords, read(c, 'margin-right').keywords),
         choices: selfChoices.x.choices.map(choice => stuck ? { ...choice, disabled: true, disabledReason: `${choice.label}: the parent has no free width` } : choice),
         choose: next => place(next as Position),
       })),
@@ -316,13 +323,13 @@ function parentSection(c: Ctx) {
         const stuck = targets.every(target => noRoom(target.parent?.room[axis]));
         const reason = `the parent has no free ${axis === 'x' ? 'width' : 'height'}`;
         return iconChoices(c, {
-          id: `self-${axis}`, ...selfChoices[axis], value: current, reselect: true,
+          ...selfChoices[axis], ...controlOf(`self-${axis}`), value: current, reselect: true,
           choices: selfChoices[axis].choices.map(choice => stuck ? { ...choice, disabled: true, disabledReason: `${choice.label}: ${reason}` } : choice),
           choose: next => set([{ property, value: next === current ? 'auto' : next }]),
         });
       }),
       line && parentCrumb && iconAction(c, {
-        id: 'select-parent', label: `Select ${parentCrumb.label} to place this element along the ${line}`, icon: CornerLeftUp,
+        id: controlOf('select-parent').id, label: `Select ${parentCrumb.label} to place this element along the ${line}`, icon: CornerLeftUp,
         message: Message.ChoseAncestor({ selector: parentCrumb.selector }),
       }),
     ),
@@ -352,12 +359,12 @@ function sizeSection(c: Ctx) {
     const horizontal = axis === 'width';
     return h.div.class('row').children(
       numberInput(c, {
-        id: axis, label: horizontal ? 'Width' : 'Height', icon: horizontal ? MoveHorizontal : ArrowUpDown,
+        ...controlOf(axis), icon: horizontal ? MoveHorizontal : ArrowUpDown,
         value: (value.value !== value.before ? pixels(value.value) : null) ?? current, mixed: value.mixed, min: 0, unit: 'px', disabled: mode !== 'fixed',
         styles: next => sizeStyles(axis, 'fixed', next, selected.parent),
       }),
       iconChoices(c, {
-        id: `${axis}-mode`, label: `${horizontal ? 'Width' : 'Height'} mode`, value: mode,
+        ...controlOf(`${axis}-mode`), value: mode,
         choices: [
           { value: 'fixed', label: 'Fixed', icon: Ruler },
           { value: 'hug', label: 'Hug contents', icon: horizontal ? FoldHorizontal : FoldVertical },
@@ -366,14 +373,13 @@ function sizeSection(c: Ctx) {
         choose: next => set(sizeStyles(axis, next as SizeMode, current, selected.parent)),
       }),
       horizontal && numberInput(c, {
-        id: 'max-width', label: 'Maximum width', icon: ChevronsRightLeft, value: maxWidth.value.endsWith('px') ? pixels(maxWidth.value) : null,
+        ...controlOf('max-width'), icon: ChevronsRightLeft, value: maxWidth.value.endsWith('px') ? pixels(maxWidth.value) : null,
         mixed: maxWidth.mixed, placeholder: maxWidth.mixed ? undefined : maxWidth.value === 'none' ? 'None' : maxWidth.value, min: 0, unit: 'px',
         styles: value => [{ property: 'max-width', value: px(value) }], clear: [{ property: 'max-width', value: 'none' }],
       }),
     );
   };
-  return h.section.class('group').attr('aria-label', 'Size').children(
-    h.header(h.h3('Size'), resetAction(c, ['width', 'max-width', 'height', 'flex-grow'], 'size')),
+  return sectionView(c, 'size', 
     axisRow('width'),
     axisRow('height'),
   );
@@ -392,32 +398,31 @@ function appearanceSections(c: Ctx) {
   const hasBorder = borderStyle.mixed
     || (borderStyle.value.split(' ').some(style => style !== 'none' && style !== 'hidden') && Math.max(0, ...lengths(borderWidth.value) ?? [0]) > 0);
   return [
-    h.section.class('group').attr('aria-label', 'Appearance').children(
-      h.header(h.h3('Appearance'), resetAction(c, ['opacity', 'border-radius'], 'appearance')),
+    sectionView(c, 'appearance', 
       h.div.class('row').children(
         numberInput(c, {
-          id: 'opacity', label: 'Opacity', icon: Droplet, value: Math.round((Number.parseFloat(opacity.value) || 0) * 100),
+          ...controlOf('opacity'), icon: Droplet, value: Math.round((Number.parseFloat(opacity.value) || 0) * 100),
           mixed: opacity.mixed, min: 0, max: 100, unit: '%', styles: value => [{ property: 'opacity', value: String(value / 100) }],
         }),
         numberInput(c, {
-          id: 'radius', label: 'Corner radius', icon: SquareRoundCorner, ...lengthField(radius), min: 0, unit: 'px', styles: value => [{ property: 'border-radius', value: px(value) }],
+          ...controlOf('radius'), icon: SquareRoundCorner, ...lengthField(radius), min: 0, unit: 'px', styles: value => [{ property: 'border-radius', value: px(value) }],
         }),
       ),
     ),
     optionalSection(c, {
-      id: 'fill', title: 'Fill', present: hasFill,
+      id: 'fill', title: sectionOf('fill').title, present: hasFill,
       add: [{ property: 'background-color', value: '#ffffff' }],
       remove: [{ property: 'background-color', value: 'transparent' }],
-      children: () => colorInput(c, { id: 'fill', label: 'Fill color', property: 'background-color' }),
+      children: () => colorInput(c, { ...controlOf('fill'), property: 'background-color' }),
     }),
     optionalSection(c, {
-      id: 'border', title: 'Border', present: hasBorder,
+      id: 'border', title: sectionOf('border').title, present: hasBorder,
       add: [{ property: 'border-style', value: 'solid' }, { property: 'border-width', value: '1px' }],
       remove: [{ property: 'border-style', value: 'none' }],
       children: () => h.div.class('row').children(
-        colorInput(c, { id: 'border', label: 'Border color', property: 'border-color' }),
+        colorInput(c, { ...controlOf('border'), property: 'border-color' }),
         numberInput(c, {
-          id: 'border-width', label: 'Border width', icon: Square, ...lengthField(borderWidth), min: 0, unit: 'px', styles: value => [{ property: 'border-width', value: px(value) }],
+          ...controlOf('border-width'), icon: Square, ...lengthField(borderWidth), min: 0, unit: 'px', styles: value => [{ property: 'border-width', value: px(value) }],
         }),
       ),
     }),
@@ -434,20 +439,20 @@ function outlineSection(c: Ctx) {
   const offset = read(c, 'outline-offset');
   const present = style.mixed || (normalize(style.value) !== 'none' && (pixels(width.value) ?? 0) > 0);
   return optionalSection(c, {
-    id: 'outline', title: 'Focus ring', present,
+    id: 'outline', title: sectionOf('outline').title, present,
     add: [{ property: 'outline-style', value: 'solid' }, { property: 'outline-width', value: '2px' }],
     remove: [{ property: 'outline-style', value: 'none' }],
     children: () => [
       h.div.class('row').children(
-        colorInput(c, { id: 'outline', label: 'Focus ring color', property: 'outline-color' }),
+        colorInput(c, { ...controlOf('outline'), property: 'outline-color' }),
         numberInput(c, {
-          id: 'outline-width', label: 'Focus ring width', icon: Square, value: pixels(width.value) ?? 0,
+          ...controlOf('outline-width'), icon: Square, value: pixels(width.value) ?? 0,
           mixed: width.mixed, min: 0, unit: 'px', styles: value => [{ property: 'outline-width', value: px(value) }],
         }),
       ),
       h.div.class('row').children(
         numberInput(c, {
-          id: 'outline-offset', label: 'Focus ring offset', icon: Maximize, value: pixels(offset.value) ?? 0,
+          ...controlOf('outline-offset'), icon: Maximize, value: pixels(offset.value) ?? 0,
           mixed: offset.mixed, unit: 'px', styles: value => [{ property: 'outline-offset', value: px(value) }],
         }),
       ),
@@ -484,40 +489,39 @@ function textSection(c: Ctx) {
   const align = read(c, 'text-align');
   const style = read(c, 'font-style');
   const decoration = read(c, 'text-decoration-line');
-  return h.section.class('group').attr('aria-label', 'Text').children(
-    h.header(h.h3('Text'), resetAction(c, ['font-size', 'font-weight', 'font-style', 'text-decoration-line', 'line-height', 'letter-spacing', 'color', 'text-align'], 'text')),
+  return sectionView(c, 'text', 
     h.div.class('row').children(
       numberInput(c, {
-        id: 'font-size', label: 'Font size', icon: ALargeSmall, value: pixels(size.value), mixed: size.mixed, min: 1, unit: 'px',
+        ...controlOf('font-size'), icon: ALargeSmall, value: pixels(size.value), mixed: size.mixed, min: 1, unit: 'px',
         styles: value => [{ property: 'font-size', value: px(value) }],
       }),
       numberInput(c, {
-        id: 'font-weight', label: 'Font weight', icon: Weight, value: Number(weight.value) || 400, mixed: weight.mixed,
+        ...controlOf('font-weight'), icon: Weight, value: Number(weight.value) || 400, mixed: weight.mixed,
         min: 100, max: 900, step: 100, styles: value => [{ property: 'font-weight', value: String(value) }],
       }),
     ),
     h.div.class('row').children(
       numberInput(c, {
-        id: 'line-height', label: 'Line height', icon: ArrowUpDown, ...lineHeight, placeholder: lineHeight.mixed ? undefined : 'Auto',
+        ...controlOf('line-height'), icon: ArrowUpDown, ...lineHeight, placeholder: lineHeight.mixed ? undefined : 'Auto',
         min: 0, step: 0.05, styles: value => [{ property: 'line-height', value: String(value) }], clear: [{ property: 'line-height', value: 'normal' }],
       }),
       numberInput(c, {
-        id: 'letter-spacing', label: 'Letter spacing', icon: LetterText, value: Math.round((spacing.value ?? 0) * 10000) / 100, mixed: spacing.mixed,
+        ...controlOf('letter-spacing'), icon: LetterText, value: Math.round((spacing.value ?? 0) * 10000) / 100, mixed: spacing.mixed,
         step: 0.5, unit: '%', styles: value => [{ property: 'letter-spacing', value: `${Math.round(value * 100) / 10000}em` }],
       }),
     ),
     h.div.class('row').attrs({ role: 'group', 'aria-label': 'Text style' }).children(
-      styleToggle(c, weight, { id: 'bold', label: 'Bold', icon: Bold, property: 'font-weight', has: isBold, with: on => boldWeight(on, weight.before) }),
-      styleToggle(c, style, { id: 'italic', label: 'Italic', icon: Italic, property: 'font-style', has: isItalic, with: on => on ? 'italic' : 'normal' }),
-      ...([['underline', 'Underline', Underline], ['line-through', 'Strikethrough', Strikethrough]] as const).map(([line, label, icon]) =>
+      styleToggle(c, weight, { ...controlOf('bold'), icon: Bold, property: 'font-weight', has: isBold, with: on => boldWeight(on, weight.before) }),
+      styleToggle(c, style, { ...controlOf('italic'), icon: Italic, property: 'font-style', has: isItalic, with: on => on ? 'italic' : 'normal' }),
+      ...([['underline', Underline], ['line-through', Strikethrough]] as const).map(([line, icon]) =>
         styleToggle(c, decoration, {
-          id: line, label, icon, property: 'text-decoration-line', has: value => hasLine(value, line), with: on => setLine(decoration.value, line, on),
+          ...controlOf(line), icon, property: 'text-decoration-line', has: value => hasLine(value, line), with: on => setLine(decoration.value, line, on),
         })),
     ),
     h.div.class('row').children(
-      colorInput(c, { id: 'color', label: 'Text color', property: 'color' }),
+      colorInput(c, { ...controlOf('color'), property: 'color' }),
       iconChoices(c, {
-        id: 'text-align', label: 'Text alignment', value: align.mixed ? null : normalize(align.value),
+        ...controlOf('text-align'), value: align.mixed ? null : normalize(align.value),
         choices: [
           { value: 'start', label: 'Align left', icon: AlignLeft },
           { value: 'center', label: 'Align center', icon: AlignCenter },
