@@ -26,6 +26,20 @@ const frameStyle = `
 `;
 export const pathOf = (win: Window) => win.location.hash.slice(1) || '/';
 
+/**
+ * The parent's layout, as the preview shows it with drafts. `room` is how far, in px, the element can move on each
+ * axis: with its self alignment in a flex or grid parent, or with automatic side margins in a block parent (x only).
+ * Null for an axis that the element cannot set. `hug` is true when centering in a block parent also needs a
+ * content-sized width. `alignItems` and `justifyItems` decide whether a child with an automatic size stretches.
+ */
+export const ParentLayout = Schema.Struct({
+  display: Schema.String, direction: Schema.String, alignItems: Schema.String, justifyItems: Schema.String,
+  room: Schema.Struct({ x: Schema.NullOr(Schema.Number), y: Schema.NullOr(Schema.Number) }),
+  hug: Schema.Boolean,
+});
+/** The element's width and height as the preview shows them, with drafts (`getComputedStyle`). */
+export const LiveSize = Schema.Struct({ width: Schema.String, height: Schema.String });
+
 export const Selection = Schema.Struct({
   identity: Identity,
   /** Class selectors for source CSS: this element, and every instance (selection.ts, ruleFor). */
@@ -61,17 +75,10 @@ export const Selection = Schema.Struct({
   hasChildren: Schema.Boolean,
   /** The element's own text without drafts, when it has exactly one text node. The Text field edits it. */
   ownText: Schema.NullOr(Schema.String),
-  /**
-   * The parent's layout. `room` is how far, in px, the element can move on each axis: with its self alignment in a
-   * flex or grid parent, or with automatic side margins in a block parent (x only). Null for an axis that the element
-   * cannot set. `hug` is true when centering in a block parent also needs a content-sized width. `alignItems` and
-   * `justifyItems` decide whether a child with an automatic size stretches.
-   */
-  parent: Schema.NullOr(Schema.Struct({
-    display: Schema.String, direction: Schema.String, alignItems: Schema.String, justifyItems: Schema.String,
-    room: Schema.Struct({ x: Schema.NullOr(Schema.Number), y: Schema.NullOr(Schema.Number) }),
-    hug: Schema.Boolean,
-  })),
+  /** The parent's layout with drafts. Null for an absolute or fixed element. The frame measures it again after a draft. */
+  parent: Schema.NullOr(ParentLayout),
+  /** The size with drafts. A Hug or Fill draft's number field shows it. The frame measures it again after a draft. */
+  live: LiveSize,
   /** The named colors that apply to the element (controls/theme-colors.ts). */
   colors: Schema.Array(NamedColor),
   crumbs: Schema.Array(Schema.Struct({ selector: Schema.String, label: Schema.String })),
@@ -99,6 +106,8 @@ export const FrameConfig = Schema.Struct({
     selector: Schema.String, text: Schema.NullOr(Schema.String), linked: Schema.Boolean, add: Schema.NullOr(Schema.Int), token: Schema.Int,
   })),
   selected: Schema.NullOr(Schema.String),
+  /** The selected element itself. When the drafts change, the frame measures it again and sends `Measured`. */
+  element: Schema.NullOr(Schema.String),
   selectedAdditional: Schema.Boolean,
   /** The page of the selected element. It differs from `path` when the variant redirects, for example to its contents. */
   selectedPath: Schema.NullOr(Schema.String),
@@ -108,7 +117,7 @@ export const FrameConfig = Schema.Struct({
 });
 /** A page to look at: no drafts, selection, or navigation. */
 export const viewConfig: typeof FrameConfig.Type = {
-  path: null, css: '', texts: [], picking: false, link: null, selected: null, selectedAdditional: false, selectedPath: null, forced: null, request: null,
+  path: null, css: '', texts: [], picking: false, link: null, selected: null, element: null, selectedAdditional: false, selectedPath: null, forced: null, request: null,
 };
 export const FrameEvent = UiSchema.TaggedEnum({
   Navigated: { path: Schema.String },
@@ -126,6 +135,8 @@ export const FrameEvent = UiSchema.TaggedEnum({
   PickingKey: { cancel: Schema.Boolean },
   /** The source styles changed (a hot update, for example after Save): the selected element's values, read again. */
   Restyled: { selection: Selection },
+  /** The drafts changed: the size and the parent layout of the element at `selector` (FrameConfig `element`), measured again. */
+  Measured: { selector: Schema.String, live: LiveSize, parent: Schema.NullOr(ParentLayout) },
 });
 
 function upsertStyle(doc: Document, id: string, css: string) {
@@ -190,14 +201,19 @@ const tenths = (value: number) => Math.round(Math.max(0, value) * 10) / 10;
  * Measures where the element can go in its parent. It sets the alignment styles inline for a moment, reads the
  * element's box, and restores the inline styles. Transitions must be off.
  */
-function placement(win: Window, element: HTMLElement, parent: Parent) {
-  const style = element.style;
+function placement(win: Window, element: HTMLElement, parent: Omit<Parent, 'room' | 'hug'>) {
+  // The probe puts back the exact style attribute, also when a read fails.
   const probe = (styles: Record<string, string>) => {
-    const saved = Object.keys(styles).map(property => [property, style.getPropertyValue(property), style.getPropertyPriority(property)] as const);
-    Object.entries(styles).forEach(([property, value]) => style.setProperty(property, value, 'important'));
-    const box = element.getBoundingClientRect();
-    saved.forEach(([property, value, priority]) => value ? style.setProperty(property, value, priority) : style.removeProperty(property));
-    return box;
+    const saved = element.getAttribute('style');
+    try {
+      Object.entries(styles).forEach(([property, value]) => element.style.setProperty(property, value, 'important'));
+      return element.getBoundingClientRect();
+    } finally {
+      // Chrome writes a changed inline style to the attribute late. A read writes it now, so the removal stays.
+      element.getAttribute('style');
+      if (saved === null) element.removeAttribute('style');
+      else element.setAttribute('style', saved);
+    }
   };
   if (flowOf(parent.display, parent.direction) !== 'block') {
     const axes = selfAxes(parent);
@@ -225,42 +241,65 @@ function placement(win: Window, element: HTMLElement, parent: Parent) {
   return { room: { x: tenths(content - width), y: null }, hug };
 }
 
+/**
+ * Runs `read` with transitions off, so each value is final at once. Then it applies the restored styles while
+ * transitions are still off, so the preview does not animate back.
+ */
+function still<T>(element: Element, read: () => T): T {
+  const doc = element.ownerDocument;
+  upsertStyle(doc, 'review-still', '*, *::before, *::after { transition: none !important; }');
+  try {
+    return read();
+  } finally {
+    doc.defaultView!.getComputedStyle(element).getPropertyValue('color');
+    upsertStyle(doc, 'review-still', '');
+  }
+}
+
+/** The element's size and its parent's layout as the preview shows them, with drafts. Transitions must be off. */
+function measure(win: Window, element: Element) {
+  const style = win.getComputedStyle(element);
+  const live = { width: style.width, height: style.height };
+  // An absolute or fixed element is not placed by its parent's layout.
+  const placed = !/^(absolute|fixed)$/.test(style.position);
+  const parentStyle = element.parentElement && placed ? win.getComputedStyle(element.parentElement) : null;
+  const layout = parentStyle && {
+    display: parentStyle.display, direction: parentStyle.flexDirection, alignItems: parentStyle.alignItems, justifyItems: parentStyle.justifyItems,
+  };
+  return { live, parent: layout ? { ...layout, ...placement(win, element as HTMLElement, layout) } : null };
+}
+
 function selectionOf(element: Element): typeof Selection.Type {
   const doc = element.ownerDocument;
   const win = doc.defaultView!;
   const identity = identify(element);
   const matches = identity.reviewKey ? [...doc.querySelectorAll(selectorFor(identity, 'all'))] : [element];
-  // Read the source values: drafts off, no forced state, no review outlines, and no transitions, so each
-  // value is final at once.
-  const sheet = (doc.getElementById('review-draft') as HTMLStyleElement | null)?.sheet;
-  const wasDisabled = sheet?.disabled ?? false;
-  if (sheet) sheet.disabled = true;
-  upsertStyle(doc, 'review-still', '*, *::before, *::after { transition: none !important; }');
-  const marks = [...Object.values(forceAttribute), 'data-review-selected', 'data-review-hover'];
-  const marked = marks.map(mark => {
-    const nodes = [...doc.querySelectorAll(`[${mark}]`)].map(node => ({ node, value: node.getAttribute(mark) ?? '' }));
-    nodes.forEach(({ node }) => node.removeAttribute(mark));
-    return { mark, nodes };
-  });
-  const base = valuesOf(win, element, matches);
-  const states = availableStates(element).map(interaction => {
-    setState(matches, interaction);
-    const values = valuesOf(win, element, matches);
-    setState(matches, null);
-    return { interaction, ...values };
-  });
-  marked.forEach(({ mark, nodes }) => nodes.forEach(({ node, value }) => node.setAttribute(mark, value)));
-  if (sheet) sheet.disabled = wasDisabled;
-  // The parent as the preview shows it, with its drafts. Its layout does not place an absolute or fixed element.
-  const parentStyle = element.parentElement ? win.getComputedStyle(element.parentElement) : null;
-  const placed = !/^(absolute|fixed)$/.test(win.getComputedStyle(element).position);
-  const layout = parentStyle && placed
-    ? { display: parentStyle.display, direction: parentStyle.flexDirection, alignItems: parentStyle.alignItems, justifyItems: parentStyle.justifyItems }
-    : null;
-  const parent = layout ? { ...layout, ...placement(win, element as HTMLElement, layout) } : null;
-  // Apply the restored styles while transitions are still off, so the preview does not animate back.
-  win.getComputedStyle(element).getPropertyValue('color');
-  upsertStyle(doc, 'review-still', '');
+  // Read the source values: drafts off, no forced state, no review outlines, and no transitions. Then measure the
+  // element as the preview shows it, with its drafts. Each step puts the page back, also when a read fails.
+  const readSource = () => {
+    const sheet = (doc.getElementById('review-draft') as HTMLStyleElement | null)?.sheet;
+    const wasDisabled = sheet?.disabled ?? false;
+    const marks = [...Object.values(forceAttribute), 'data-review-selected', 'data-review-hover'];
+    const marked = marks.map(mark => ({ mark, nodes: [...doc.querySelectorAll(`[${mark}]`)].map(node => ({ node, value: node.getAttribute(mark) ?? '' })) }));
+    try {
+      if (sheet) sheet.disabled = true;
+      marked.forEach(({ mark, nodes }) => nodes.forEach(({ node }) => node.removeAttribute(mark)));
+      const base = valuesOf(win, element, matches);
+      const states = availableStates(element).map(interaction => {
+        try {
+          setState(matches, interaction);
+          return { interaction, ...valuesOf(win, element, matches) };
+        } finally {
+          setState(matches, null);
+        }
+      });
+      return { base, states };
+    } finally {
+      marked.forEach(({ mark, nodes }) => nodes.forEach(({ node, value }) => node.setAttribute(mark, value)));
+      if (sheet) sheet.disabled = wasDisabled;
+    }
+  };
+  const { base, states, live, parent } = still(element, () => ({ ...readSource(), ...measure(win, element) }));
 
   const frame = win.workspaceBridge;
   const owner = frame?.ownerAt(frame.root, element);
@@ -281,6 +320,7 @@ function selectionOf(element: Element): typeof Selection.Type {
     state: owner && frame ? frame.stateOf(owner.instance) as typeof State.Type | null : null,
     before: base.before,
     computed: base.computed,
+    live,
     mixed: base.mixed,
     states,
     textual: [...element.childNodes].some(node => node.nodeType === Node.TEXT_NODE && node.textContent?.trim()),
@@ -409,6 +449,23 @@ function connect(frame: HTMLIFrameElement, initial: typeof FrameConfig.Type, emi
         if (node.getAttribute(mark) !== value) node.setAttribute(mark, value);
       }
     };
+    // A new draft can change the selected element's size and its free space in the parent. A new selection already
+    // carries both, so only a draft change on the same element measures again.
+    let measuredElement: string | null = null;
+    let measuredDrafts = '';
+    const remeasure = () => {
+      const drafts = JSON.stringify([config.css, config.texts, config.forced]);
+      const { element } = config;
+      if (element !== measuredElement) {
+        measuredElement = element;
+        measuredDrafts = drafts;
+        return;
+      }
+      if (drafts === measuredDrafts || !element || pathOf(win) !== config.selectedPath) return;
+      measuredDrafts = drafts;
+      const node = doc.querySelector(element);
+      if (node) emit(FrameEvent.Measured({ selector: element, ...still(node, () => measure(win, node)) }));
+    };
     let previousForced: string | undefined;
     apply = () => {
       ensureStateTwins(doc);
@@ -423,6 +480,7 @@ function connect(frame: HTMLIFrameElement, initial: typeof FrameConfig.Type, emi
         setState(doc.querySelectorAll(Object.values(forceAttribute).map(attribute => `[${attribute}]`).join(', ')), null);
         if (forced) setState(doc.querySelectorAll(forced.selector), forced.interaction);
       }
+      remeasure();
       if (config.path !== sentPath) {
         // A frame that becomes active reports its state again: the board drops the events of an inactive frame.
         if (sentPath === null) {

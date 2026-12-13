@@ -6,11 +6,11 @@ import {
   ArrowDown, ArrowDownToLine, ArrowLeftToLine, ArrowRight, ArrowRightToLine, ArrowUpDown, ArrowUpToLine,
   BetweenHorizontalStart, BetweenVerticalStart, Bold, Boxes, ChevronsRightLeft, CornerLeftUp, Droplet, FoldHorizontal, FoldVertical, Italic, LayoutGrid,
   LetterText, Maximize, Monitor, MousePointer2, MousePointer2Off, MousePointerClick, MoveHorizontal, ScanLine, PanelBottomDashed, PanelLeftDashed,
-  PanelLeftRightDashed, PanelRightDashed, PanelTopBottomDashed, PanelTopDashed, Ruler, Scan, Smartphone, Square,
+  PanelLeftRightDashed, PanelRightDashed, PanelTopBottomDashed, PanelTopDashed, RotateCcw, Ruler, Scan, Smartphone, Square,
   SquareDashed, SquareRoundCorner, Strikethrough, Tablet, Underline, UnfoldHorizontal, UnfoldVertical, Weight, WrapText, type IconNode,
 } from 'lucide';
 import { icon } from '../../ui/icon';
-import { interactionsOf, targetsOf } from './board-state';
+import { findChange, interactionsOf, sourceValue, targetsOf, valuesFor } from './board-state';
 import { Message } from './board-message';
 import { Interaction, interactionLabel, mediaOptions } from './change-set';
 import { editableProperties } from './properties';
@@ -23,7 +23,7 @@ import {
 } from './controls/controls';
 import {
   alignmentOf, alignmentStyles, blockMargins, blockPosition, distributeProperty, flowOf, flowStyles, boldWeight, hasLine, isBold, isItalic, lengths, normalize, pixels, px,
-  relativeTo, selfAxes, setLine, sizeModeOf, sizeStyles, transparent, type Flow, type Position, type SizeMode,
+  relativeTo, selfAxes, setLine, sizeModeOf, sizeStyles, transparent, type Flow, type Position, type SizeMode, type Style,
 } from './controls/css';
 import './inspector.css';
 
@@ -234,20 +234,39 @@ function parentSection(c: Ctx) {
   const blockParent = targets.every(target => target.parent && flowOf(target.parent.display, target.parent.direction) === 'block');
   const supported = ['block', 'flex', 'grid', 'inline-block', 'inline-flex', 'inline-grid'];
   if (!used.length && blockParent && !display.mixed && display.values.every(value => value === display.value) && supported.includes(display.value)) {
-    const inline = display.value.startsWith('inline-');
-    const hug = targets.some(target => target.parent?.hug);
     const stuck = targets.every(target => noRoom(target.parent?.room.x));
-    const properties = ['display', 'width', 'margin-left', 'margin-right'];
+    // Each variant gets the display and the width that it needs: a block for an inline box, and a content-sized
+    // width when it fills the parent. The margins are the same for all.
+    const place = (next: Position) => set([
+      ...targets.flatMap((target, index): Style[] => [
+        ...(display.values[index].startsWith('inline-') ? [{ property: 'display', value: display.values[index].slice('inline-'.length), variant: target.variant }] : []),
+        ...(target.parent?.hug ? [{ property: 'width', value: 'fit-content', variant: target.variant }] : []),
+      ]),
+      ...blockMargins(next),
+    ]);
+    // Reset removes the margins, and the display and width only when they are what a choice here writes. A width
+    // from the Size section stays.
+    const resets = targets.flatMap(target => {
+      const values = valuesFor(target, model.scope);
+      const source = (property: string) => sourceValue(values, property);
+      const draft = (property: string, written: (after: string) => boolean): Style[] => {
+        const after = findChange(model, target, model.scope, property)?.style?.after;
+        return after !== undefined && written(after) ? [{ property, value: source(property), variant: target.variant }] : [];
+      };
+      return [
+        ...draft('margin-left', () => true), ...draft('margin-right', () => true),
+        ...draft('display', after => source('display').startsWith('inline-') && after === source('display').slice('inline-'.length)),
+        ...draft('width', after => after === 'fit-content'),
+      ];
+    });
     return h.section.class('group').attr('aria-label', 'In parent').children(
-      h.header(h.h3('In parent'), resetAction(c, properties, 'position in parent')),
+      h.header(h.h3('In parent'), resets.length > 0 && iconAction(c, {
+        id: 'reset:block-position', label: 'Reset position in parent', icon: RotateCcw, message: set(resets),
+      })),
       h.div.class('row').children(iconChoices(c, {
         id: 'block-x', ...selfChoices.x, value: blockPosition(read(c, 'margin-left').keywords, read(c, 'margin-right').keywords),
         choices: selfChoices.x.choices.map(choice => stuck ? { ...choice, disabled: true, disabledReason: `${choice.label}: the parent has no free width` } : choice),
-        choose: next => set([
-          ...(inline ? [{ property: 'display', value: display.value.slice(7) }] : []),
-          ...(hug ? [{ property: 'width', value: 'fit-content' }] : []),
-          ...blockMargins(next as Position),
-        ]),
+        choose: next => place(next as Position),
       })),
     );
   }
@@ -294,12 +313,14 @@ function sizeSection(c: Ctx) {
     }, axis, target.parent));
     const instancesMixed = [value, grow, display, alignSelf, justifySelf].some(entry => entry.instancesMixed);
     const mode = !instancesMixed && modes.every(entry => entry === modes[0]) ? modes[0] : null;
-    const current = pixels(value.before) ?? 0;
+    // A px draft shows as written. Otherwise the field shows the size in the preview, with every draft, and Fixed
+    // records that size.
+    const current = pixels(selected.live[axis]) ?? pixels(value.before) ?? 0;
     const horizontal = axis === 'width';
     return h.div.class('row').children(
       numberInput(c, {
         id: axis, label: horizontal ? 'Width' : 'Height', icon: horizontal ? MoveHorizontal : ArrowUpDown,
-        value: pixels(value.value) ?? current, mixed: value.mixed, min: 0, unit: 'px', disabled: mode !== 'fixed',
+        value: (value.value !== value.before ? pixels(value.value) : null) ?? current, mixed: value.mixed, min: 0, unit: 'px', disabled: mode !== 'fixed',
         styles: next => sizeStyles(axis, 'fixed', next, selected.parent),
       }),
       iconChoices(c, {

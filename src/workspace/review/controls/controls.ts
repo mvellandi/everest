@@ -55,8 +55,8 @@ export function read({ model }: Pick<Ctx, 'model'>, property: string) {
   };
 }
 
-export const set = (styles: Style[]) => styles.length === 1
-  ? Message.PropertyChanged(styles[0])
+export const set = (styles: Style[]) => styles.length === 1 && styles[0].variant === undefined
+  ? Message.PropertyChanged({ property: styles[0].property, value: styles[0].value })
   : Message.StylesChanged({ styles });
 
 /** Wraps a trigger with a tooltip whose open state is the board's `hint`. */

@@ -103,6 +103,17 @@ test('a flex child without free space disables its choices and selects its paren
   for (const name of ['Left in the parent', 'Center in the parent', 'Right in the parent']) {
     await expect(parent.getByRole('button', { name })).toBeDisabled();
   }
+  // A fixed width leaves free width in the parent. The inspector measures again after the draft, so the choices are enabled.
+  await inspector.getByRole('group', { name: 'Width mode' }).getByRole('button', { name: 'Fixed' }).click();
+  await waitForSettled(page);
+  await inspector.getByRole('textbox', { name: 'Width', exact: true }).fill('200');
+  await waitForSettled(page);
+  for (const name of ['Left in the parent', 'Center in the parent', 'Right in the parent']) {
+    await expect(parent.getByRole('button', { name })).toBeEnabled();
+  }
+  await inspector.getByRole('button', { name: 'Reset size' }).click();
+  await waitForSettled(page);
+  await expect(parent.getByRole('button', { name: 'Center in the parent' })).toBeDisabled();
 });
 
 test('Left, Center, and Right place a full-width block in a block parent and hug its contents', async ({ page }) => {
@@ -133,6 +144,56 @@ test('Left, Center, and Right place a full-width block in a block parent and hug
   await parent.getByRole('button', { name: 'Reset position in parent' }).click();
   await waitForSettled(page);
   await expect.poll(position).toEqual(original);
+});
+
+test('the inspector measures again after a draft: a Hug draft shows its own width, and Fixed records it', async ({ page }) => {
+  await page.goto(board + '&path=/live');
+  const eyebrow = frame(page, 'Pocket Atlas').locator('p.eyebrow').first();
+  await page.getByRole('button', { name: 'Select element' }).click();
+  await eyebrow.click({ force: true });
+  await waitForSettled(page);
+  // The probe that measures the free space puts back the exact style attribute: here, none.
+  expect(await eyebrow.getAttribute('style')).toBeNull();
+  const inspector = page.getByRole('region', { name: 'Inspector' });
+  const widthMode = inspector.getByRole('group', { name: 'Width mode' });
+  const width = inspector.getByRole('textbox', { name: 'Width', exact: true });
+  const measured = async () => `${Math.round(await eyebrow.evaluate(node => Number.parseFloat(getComputedStyle(node).width)) * 100) / 100}`;
+  const full = await measured();
+  await expect(width).toHaveValue(String(Math.round(Number(full) * 100) / 100));
+  await widthMode.getByRole('button', { name: 'Hug contents' }).click();
+  await waitForSettled(page);
+  const hugged = await measured();
+  expect(Number(hugged)).toBeLessThan(Number(full));
+  await expect(width).toHaveValue(hugged);
+  await widthMode.getByRole('button', { name: 'Fixed' }).click();
+  await waitForSettled(page);
+  await expect(await edits(page, 'Pocket Atlas')).toContainText(`width auto → ${hugged}px`);
+});
+
+test('a fixed width stays when the element is centered in its block parent, and Reset keeps it', async ({ page }) => {
+  await page.goto(board + '&path=/live');
+  const eyebrow = frame(page, 'Pocket Atlas').locator('p.eyebrow').first();
+  const style = () => eyebrow.evaluate(node => ({ width: getComputedStyle(node).width, margin: getComputedStyle(node).marginLeft }));
+  await page.getByRole('button', { name: 'Select element' }).click();
+  await eyebrow.click({ force: true });
+  await waitForSettled(page);
+  const inspector = page.getByRole('region', { name: 'Inspector' });
+  await inspector.getByRole('group', { name: 'Width mode' }).getByRole('button', { name: 'Fixed' }).click();
+  await waitForSettled(page);
+  await inspector.getByRole('textbox', { name: 'Width', exact: true }).fill('200');
+  await waitForSettled(page);
+  const parent = inspector.getByRole('region', { name: 'In parent' });
+  // The new measurement knows that the element no longer fills its parent, so Center does not add a width.
+  await parent.getByRole('button', { name: 'Center in the parent' }).click();
+  await waitForSettled(page);
+  await expect.poll(async () => (await style()).width).toBe('200px');
+  expect(Number.parseFloat((await style()).margin)).toBeGreaterThan(20);
+  await parent.getByRole('button', { name: 'Reset position in parent' }).click();
+  await waitForSettled(page);
+  await expect.poll(style).toEqual({ width: '200px', margin: '0px' });
+  const changes = await edits(page, 'Pocket Atlas');
+  await expect(changes).toContainText('width auto → 200px');
+  await expect(changes).not.toContainText('margin');
 });
 
 test('a gap and a border width with different parts show each part, and a new number sets all of them', async ({ page }) => {

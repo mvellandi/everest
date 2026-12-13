@@ -32,6 +32,7 @@ export function variantConfig(model: Board, id: string, options: { path: string 
       linked: Boolean(target), add: model.linkAll ? model.linkToken : null, token: model.linkToken,
     } : null,
     selected: targetSelector,
+    element: target ? selectorFor(target.identity, 'one') : null,
     selectedAdditional: Boolean(target && target.variant !== selected?.variant),
     selectedPath: target?.path ?? null,
     forced: targetSelector && scope.interaction !== 'base' ? { selector: targetSelector, interaction: scope.interaction } : null,

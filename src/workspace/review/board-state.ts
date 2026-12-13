@@ -232,6 +232,14 @@ export function restyled(model: Board, variant: string, selection: typeof Select
   return { ...model, selected: update(model.selected), linked: model.linked.map(update) };
 }
 
+/** The selected or linked element at `selector` with its size and parent layout measured again after a draft change. */
+export function measured(model: Board, variant: string, { selector, live, parent }: { selector: string; live: Selected['live']; parent: Selected['parent'] }): Board {
+  const same = (target: Selected) => target.variant === variant && selectorFor(target.identity, 'one') === selector;
+  if (!model.selected || !targetsOf(model).some(same)) return model;
+  const update = (target: Selected): Selected => same(target) ? { ...target, live, parent } : target;
+  return { ...model, selected: update(model.selected), linked: model.linked.map(update) };
+}
+
 export function addLinked(model: Board, variant: string, selection: typeof Selection.Type): Board {
   if (!model.selected || model.selected.variant === variant || model.linked.some(target => target.variant === variant)) return model;
   return { ...model, linked: [...model.linked, { ...selection, variant, action: actionFor(model.app, variant, selection.context) }], status: '' };

@@ -1,7 +1,8 @@
 // Maps the inspector's design controls to CSS longhand values and back. The controls use editor terms
 // (flow, alignment cell, Hug, Fill); a review change always records CSS properties.
 
-export interface Style { property: string; value: string }
+/** A CSS value to record. With `variant`, it applies to that selected variant only. */
+export interface Style { property: string; value: string; variant?: string }
 export type Flow = 'block' | 'vertical' | 'horizontal' | 'grid';
 export type SizeMode = 'fixed' | 'hug' | 'fill';
 /** The parent's layout. `alignItems` and `justifyItems` decide whether an automatic size stretches across it. */

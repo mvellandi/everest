@@ -44,7 +44,8 @@ export const Message = UiSchema.TaggedEnum({
   PropertyChanged: { property: Schema.String, value: Schema.String },
   /** Returns each selected variant to its own source value. */
   StylesReset: { properties: Schema.Array(Schema.String) },
-  StylesChanged: { styles: Schema.Array(Schema.Struct({ property: Schema.String, value: Schema.String })) },
+  /** Each style applies to every selected variant, or with `variant`, to that variant only. */
+  StylesChanged: { styles: Schema.Array(Schema.Struct({ property: Schema.String, value: Schema.String, variant: Schema.optional(Schema.String) })) },
   /** Shows or hides the four sides of a space in the inspector. */
   SidesToggled: { space: Space },
   HintOpened: { id: Schema.String },

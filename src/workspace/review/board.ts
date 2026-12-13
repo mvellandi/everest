@@ -7,7 +7,7 @@ import { applicationRoot, launchApplication } from '../../ui/mount';
 import { Message } from './board-message';
 import {
   Board, Width, activeGroups, appFor, apps, clearSelection, currentAction, defaultScope, findChange, focusFor, frameUrl,
-  addLinked, initialGroupIds, keepFocused, locationFields, navigate, readBoard, restyled, select, sourceValue, targetsOf, toggleLinked, valuesFor,
+  addLinked, initialGroupIds, keepFocused, locationFields, measured, navigate, readBoard, restyled, select, sourceValue, targetsOf, toggleLinked, valuesFor,
   type Selected,
 } from './board-state';
 import {
@@ -492,6 +492,8 @@ const ReviewBoard = Html.component({
           return $.evolve({ picking: event.cancel ? false : !model.picking });
         case 'Restyled':
           return restyled(model, variant, event.selection);
+        case 'Measured':
+          return measured(model, variant, event);
         case 'ActionMissing':
           return model.request?.token === event.requestToken
             ? $.evolve({ request: null, status: `The ${event.label} of this change could not be opened. The page may have changed.` })
@@ -519,7 +521,8 @@ const ReviewBoard = Html.component({
     StylesChanged: ($, { styles }) => $.run(recordChanges.make({
       changes: targetsOf($.model).flatMap(target => {
         const values = valuesFor(target, $.model.scope);
-        return styles.map(({ property, value }) => newChange($.model, target, { style: { property, before: sourceValue(values, property), after: value.trim() } }));
+        return styles.filter(style => style.variant === undefined || style.variant === target.variant)
+          .map(({ property, value }) => newChange($.model, target, { style: { property, before: sourceValue(values, property), after: value.trim() } }));
       }),
       request: false,
     })),
