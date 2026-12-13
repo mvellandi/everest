@@ -142,9 +142,17 @@ export const changeKind = (change: Pick<Change, 'style' | 'text'>) => change.sty
 /** The scope of a text change. Text applies at every width and in every interaction state. */
 export const textScope = (scope: Scope): Scope => ({ ...scope, media: '', interaction: 'base' });
 
-/** A style or text draft is unique per element, scope, and kind: a new value replaces it. Each note is its own draft. */
-export const changeKey = (change: Pick<Change, 'id' | 'app' | 'variant' | 'element' | 'scope' | 'style' | 'text'>) =>
+/**
+ * A draft's identity: what a new value replaces. Each field is either identity or reproduction context.
+ * - Style: app, variant, selector, width range, state, property. Save writes one rule for the variant, which applies on
+ *   every route, scenario, and component state where the selector matches; so the route, scenario, and action of
+ *   the change only tell where the reviewer saw it.
+ * - Text: the same, plus the page (`path`). A text draft shows on its own page only (`textDrafts`).
+ * - Note: each note is its own draft.
+ */
+export const changeKey = (change: Pick<Change, 'id' | 'app' | 'variant' | 'element' | 'scope' | 'style' | 'text' | 'path'>) =>
   [change.app, change.variant, change.element.selector, change.scope.media, change.scope.interaction, changeKind(change),
+    ...(changeKind(change) === '#text' ? [change.path] : []),
     ...(changeKind(change) === '#note' ? [change.id] : [])].join('|');
 
 /** The text drafts that a variant's preview shows. */

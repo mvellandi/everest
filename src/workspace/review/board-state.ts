@@ -181,7 +181,9 @@ export function findChange(model: Board, target: Selected, scope: Scope, kind: s
   const { media, interaction } = kind === '#text' ? textScope(scope) : scope;
   return model.changes.find(change => change.app === model.app && change.variant === target.variant
     && change.element.selector === selector && change.scope.media === media
-    && change.scope.interaction === interaction && changeKind(change) === kind);
+    && change.scope.interaction === interaction && changeKind(change) === kind
+    // A text draft belongs to its page; a style draft applies on every page (changeKey).
+    && (kind !== '#text' || change.path === target.path));
 }
 
 /** The selection's source values and mixed properties in the scope's interaction state. */

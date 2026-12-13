@@ -37,6 +37,19 @@ test('a new value replaces a style draft, but each note on one element is its ow
   expect(upsertChange([note('a', 'Lighter.')], note('b', 'Bigger.'))).toEqual([note('a', 'Lighter.'), note('b', 'Bigger.')]);
 });
 
+test('a text draft belongs to its page; a style draft with the same selector on another page is the same draft', () => {
+  const style = change('base', 'red');
+  const elsewhere = { ...change('base', 'blue'), id: 'elsewhere', routeId: 'book', path: '/book', url: '/club-web/#/book' };
+  expect(upsertChange([style], elsewhere)).toEqual([{ ...elsewhere, id: 'base' }]);
+  const text = (id: string, path: string, after: string): Change =>
+    ({ ...style, id, path, style: null, text: { before: 'Explore the landscape', after } });
+  const home = text('home', '/', 'Explore');
+  const book = text('book', '/book', 'Read');
+  expect(changeKey(home)).not.toBe(changeKey(book));
+  expect(upsertChange([home], book)).toEqual([home, book]);
+  expect(upsertChange([home, book], text('again', '/', 'Explore more'))).toEqual([text('home', '/', 'Explore more'), book]);
+});
+
 test('a hover draft styles the real and the forced hover state', () => {
   expect(changesCss([change('base', 'white'), change('hover', 'red')]).split('\n')).toEqual([
     'main > div > a.button { background-color: white !important; }',
