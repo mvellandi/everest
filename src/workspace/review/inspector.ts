@@ -10,11 +10,11 @@ import {
   SquareDashed, SquareRoundCorner, Strikethrough, Tablet, Underline, UnfoldHorizontal, UnfoldVertical, Weight, WrapText, type IconNode,
 } from 'lucide';
 import { icon } from '../../ui/icon';
-import { findChange, interactionsOf, sourceValue, targetsOf, valuesFor } from './board-state';
+import { findChange, interactionsOf, sourceValue, targetsOf, valuesFor, type Selected } from './board-state';
 import { Message } from './board-message';
 import { Interaction, interactionLabel, mediaOptions } from './change-set';
 import { editableProperties } from './properties';
-import { selectorFor } from './selection';
+import { placeOf, selectorFor } from './selection';
 import { textField } from './text-field';
 import { variantChoice } from './variant-choice';
 import {
@@ -122,7 +122,8 @@ function layoutSection(c: Ctx) {
   const gap = read(c, 'gap');
   const wrap = read(c, 'flex-wrap');
   // A layout arranges child elements. Without them, the section shows only for an element that already has a layout.
-  if (!selected.hasChildren && flow === 'block' && !flowMixed) return null;
+  // A group shows layout when every element is a container.
+  if (!everyPicked(c, target => target.hasChildren) && flow === 'block' && !flowMixed) return null;
   return h.section.class('group').attr('aria-label', 'Layout').children(
     h.header(h.h3('Layout'), resetAction(c, ['display', 'flex-direction', 'flex-wrap', 'align-items', 'justify-content', 'justify-items', 'gap'], 'layout')),
     h.div.class('row').children(
@@ -551,29 +552,49 @@ function detailsSection(c: Ctx) {
   );
 }
 
+/** Whether every selected element passes `test`: the elements of a group, or the one selected element. */
+const everyPicked = (c: Ctx, test: (target: Selected) => boolean) => [c.selected, ...c.model.added].every(test);
+
+/** A chip label: the element in its parent. Equal labels get the element's place among similar elements. */
+function chipLabels(targets: readonly Selected[]) {
+  const labels = targets.map(target => target.crumbs.slice(-2).map(crumb => crumb.label).join(' › ') || target.identity.label);
+  return labels.map((label, index) => {
+    const place = placeOf(targets[index].identity);
+    return place && labels.some((other, at) => at !== index && other === label) ? `${label} (${place})` : label;
+  });
+}
+
 /**
- * A multi-selection (Shift-click): the elements, their scope, and one note for all of them. The property controls,
- * the Text field, and the element path are for one element, so the group does not show them.
+ * A multi-selection (Shift-click): the elements, their scope, the property sections that apply to all of them, and
+ * one note. A section shows when every element has what it edits, for example text for the Text section. A value
+ * that differs between the elements shows as Mixed, and a new value goes to each element. The element path, the
+ * Text field, the states, and the Size and Place sections are for one element, so the group does not show them.
  */
 function groupInspector(c: Ctx, variantName: string) {
   const { h, model, selected } = c;
   const { scope } = model;
   const targets = [selected, ...model.added];
-  // Each target in the scope matches itself, or every instance or similar element. Equal selectors count once.
-  const reach = new Map(targets.map(target => [selectorFor(target.identity, scope.instances),
-    scope.instances === 'all' && (target.identity.reviewKey || target.identity.similar) ? target.matchingCount : 1]));
-  const affected = [...reach.values()].reduce((sum, count) => sum + count, 0);
+  // With Every similar element, picks with the same similar selector reach the same elements: they share a chip.
+  const chips = new Map<string, { label: string; title: string; count: number }>();
+  const labels = chipLabels(targets);
+  targets.forEach((target, index) => {
+    const key = selectorFor(target.identity, scope.instances);
+    const count = scope.instances === 'all' && (target.identity.reviewKey || target.identity.similar) ? target.matchingCount : 1;
+    if (!chips.has(key)) chips.set(key, { label: labels[index], title: target.crumbs.map(crumb => crumb.label).join(' › '), count });
+  });
+  const affected = [...chips.values()].reduce((sum, chip) => sum + chip.count, 0);
   const repeated = targets.some(target => target.identity.reviewKey || target.matchingCount > 1);
   return h.section.class('inspector').attr('aria-label', 'Inspector').children(
     h.section.class('group target').attr('aria-label', 'Target').children(
-      h.p.class('summary').children(
-        h.strong(`${targets.length} elements`),
-        h.span(` in ${variantName}${affected > targets.length ? ` · ${affected} affected` : ''}`),
-      ),
-      h.ul.class('picked').attr('aria-label', 'Selected elements')
-        .children(targets.map(target => h.li.key(selectorFor(target.identity, 'one')).children(target.identity.label))),
+      h.p.class('summary').children(h.strong(`${affected} elements`), h.span(` in ${variantName}`)),
+      h.ul.class('picked').attr('aria-label', 'Selected elements').children([...chips].map(([key, chip]) =>
+        h.li.key(key).attr('title', chip.title).children(chip.label, chip.count > 1 && h.span.class('times').children(` × ${chip.count}`)))),
       h.div.class('row').children(repeated && instancesChoice(c, 'Every similar element'), widthsChoice(c)),
     ),
+    layoutSection(c),
+    spaceSection(c),
+    ...appearanceSections(c),
+    everyPicked(c, target => target.textual) && textSection(c),
     h.section.class('group details').attr('aria-label', 'Note').children(...noteControls(c)),
   );
 }

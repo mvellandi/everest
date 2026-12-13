@@ -79,6 +79,17 @@ export function selectorFor(identity: ElementIdentity, instances: Instances) {
   return path ? `${base} > ${path}` : base;
 }
 
+/**
+ * The element's place among similar elements, from the `:nth-of-type()` that `similar` removes from `path`. Null
+ * when no step repeats. It counts siblings with the same tag, so it tells similar elements apart but can skip numbers.
+ */
+export function placeOf(identity: ElementIdentity) {
+  if (!identity.similar) return null;
+  const similar = identity.similar.split(' > ');
+  const differs = identity.path.split(' > ').find((entry, index) => entry !== similar[index]);
+  return Number(differs?.match(/:nth-of-type\((\d+)\)$/)?.[1]) || null;
+}
+
 /** Whether a recorded element is the identity's element, or covers it in the all-instances scope. */
 export function sameElement(element: ElementIdentity, identity: ElementIdentity, instances: Instances) {
   if (element.anchor !== identity.anchor) return false;

@@ -927,6 +927,45 @@ test('Cmd/Ctrl+Shift+C toggles Select element, and Escape ends it, on the board 
   await expect(button).toHaveAttribute('aria-pressed', 'false');
 });
 
+test('A group of paragraphs shows the Text section, and a text style goes to each paragraph', async ({ page }) => {
+  await page.goto(board + '&path=%2Fmission');
+  const quest = frame(page, 'Field Quest');
+  const hero = quest.locator('header.page-heading p.intro');
+  const intros = quest.locator('.narrow > section.section > p.intro');
+  const inspector = page.getByRole('region', { name: 'Inspector' });
+  const picked = inspector.getByRole('list', { name: 'Selected elements' });
+
+  await page.getByRole('button', { name: 'Select element' }).click();
+  await intros.nth(0).click({ force: true });
+  await waitForSettled(page);
+  await intros.nth(1).click({ modifiers: ['Shift'], force: true });
+  await waitForSettled(page);
+  // Two similar paragraphs have the same label in their parent: the chips add their place.
+  await expect(inspector.locator('.summary')).toHaveText('2 elements in Field Quest');
+  await expect(picked.getByRole('listitem')).toHaveText(['section.section › p.intro (1)', 'section.section › p.intro (2)']);
+
+  // Both elements have text, so the group shows the Text section. A style goes to each element.
+  const text = inspector.getByRole('region', { name: 'Text', exact: true });
+  const bold = text.getByRole('button', { name: 'Bold' });
+  await expect(bold).toHaveAttribute('aria-pressed', 'false');
+  await bold.click();
+  await waitForSettled(page);
+  await expect(bold).toHaveAttribute('aria-pressed', 'true');
+  const weights = () => intros.evaluateAll(nodes => nodes.map(node => Number(getComputedStyle(node).fontWeight) >= 600));
+  await expect.poll(weights).toEqual([true, true, false]);
+
+  // Every similar element reaches all section paragraphs. A paragraph without similar elements counts once.
+  await intros.nth(1).click({ modifiers: ['Shift'], force: true });
+  await waitForSettled(page);
+  await hero.click({ modifiers: ['Shift'], force: true });
+  await waitForSettled(page);
+  await inspector.getByRole('button', { name: 'Every similar element' }).click();
+  await waitForSettled(page);
+  await expect(inspector.locator('.summary')).toHaveText('4 elements in Field Quest');
+  await expect(picked.getByRole('listitem')).toHaveText(['section.section › p.intro × 3', 'header.page-heading › p.intro']);
+  await expect(quest.locator('[data-review-selected]')).toHaveCount(4);
+});
+
 test('Shift-click selects the icon and the heading of a Mission section, and Request change sends one note for both', async ({ page, baseURL }) => {
   await page.goto(board + '&path=%2Fmission');
   const quest = frame(page, 'Field Quest');
@@ -950,13 +989,15 @@ test('Shift-click selects the icon and the heading of a Mission section, and Req
   await section.getByRole('heading', { level: 2 }).click({ modifiers: ['Shift'], force: true });
   await waitForSettled(page);
   await expect(inspector.getByText('2 elements')).toBeVisible();
-  await expect(picked.getByRole('listitem')).toHaveText(['main › svg.lucide', 'main › h2']);
+  await expect(inspector.locator('.summary')).toHaveText('2 elements in Field Quest');
+  await expect(picked.getByRole('listitem')).toHaveText(['section.section › svg.lucide', 'section.section › h2']);
   await expect(page.getByRole('navigation', { name: 'Element path' })).toHaveCount(0);
   await expect(page.locator('figcaption', { hasText: 'Pocket Atlas' })).not.toContainText('click to select here too');
 
   await inspector.getByRole('button', { name: 'Every similar element' }).click();
   await waitForSettled(page);
-  await expect(inspector).toContainText('6 affected');
+  await expect(inspector.locator('.summary')).toHaveText('6 elements in Field Quest');
+  await expect(picked.getByRole('listitem')).toHaveText(['section.section › svg.lucide × 3', 'section.section › h2 × 3']);
   await expect(quest.locator('[data-review-selected]')).toHaveCount(6);
 
   const note = 'In each section, put the icon and the heading in a row with a small gap.';

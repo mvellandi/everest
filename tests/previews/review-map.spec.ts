@@ -106,13 +106,13 @@ test('Shift-click on a Map page builds a group that stays across widths and into
   await press(page, sectionIn(390).getByRole('heading', { level: 2 }));
   await page.keyboard.up('Shift');
   await waitForSettled(page);
-  await expect(picked.getByRole('listitem')).toHaveText(['main › svg.lucide', 'main › h2']);
+  await expect(picked.getByRole('listitem')).toHaveText(['section.section › svg.lucide', 'section.section › h2']);
   const note = page.getByRole('textbox', { name: 'Note' });
   await note.fill('Keep this unfinished.');
 
   await page.getByRole('button', { name: 'Tablet (768 px)' }).click();
   await waitForSettled(page);
-  await expect(picked.getByRole('listitem')).toHaveText(['main › svg.lucide', 'main › h2']);
+  await expect(picked.getByRole('listitem')).toHaveText(['section.section › svg.lucide', 'section.section › h2']);
   await expect(sectionIn(768).locator('[data-review-selected]')).toHaveCount(2);
   await expect(note).toHaveValue('Keep this unfinished.');
 
@@ -120,7 +120,7 @@ test('Shift-click on a Map page builds a group that stays across widths and into
   await expect(inspector.getByRole('button', { name: 'All variants in Compare' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Compare variants' }).click();
   await waitForSettled(page);
-  await expect(picked.getByRole('listitem')).toHaveText(['main › svg.lucide', 'main › h2']);
+  await expect(picked.getByRole('listitem')).toHaveText(['section.section › svg.lucide', 'section.section › h2']);
   await expect(frame(page, 'Field Quest', 768).locator('.narrow > section.section').first().locator('[data-review-selected]')).toHaveCount(2);
 
   // Shift-click on a selected element removes it. One element left: the full inspector returns.

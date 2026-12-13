@@ -768,7 +768,7 @@ const ReviewBoard = Html.component({
     const focus = focusFor(model, groups);
     const focusNames = groups.filter(group => focus.includes(group.id)).map(group => group.name);
     const targets = targetsOf(model);
-    const variantName = new Intl.ListFormat('en').format(targets.map(target => groups.find(group => group.id === target.variant)?.name ?? target.variant));
+    const variantName = new Intl.ListFormat('en').format([...new Set(targets.map(target => target.variant))].map(id => groups.find(group => group.id === id)?.name ?? id));
     const startLinks = groups[0]?.links ?? [];
     const { map } = model;
     const onMap = showingMap(model);

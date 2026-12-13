@@ -110,6 +110,8 @@ export const FrameConfig = Schema.Struct({
   selected: Schema.NullOr(Schema.String),
   /** The selected element itself. When the drafts change, the frame measures it again and sends `Measured`. */
   element: Schema.NullOr(Schema.String),
+  /** The other elements of a multi-selection in this frame. A source change reads their values again, as for `element`. */
+  added: Schema.Array(Schema.String),
   selectedAdditional: Schema.Boolean,
   /** The page of the selected element. It differs from `path` when the variant redirects, for example to its contents. */
   selectedPath: Schema.NullOr(Schema.String),
@@ -119,7 +121,7 @@ export const FrameConfig = Schema.Struct({
 });
 /** A page to look at: no drafts, selection, or navigation. */
 export const viewConfig: typeof FrameConfig.Type = {
-  path: null, css: '', texts: [], picking: false, link: null, selected: null, element: null, selectedAdditional: false, selectedPath: null, forced: null, request: null,
+  path: null, css: '', texts: [], picking: false, link: null, selected: null, element: null, added: [], selectedAdditional: false, selectedPath: null, forced: null, request: null,
 };
 export const FrameEvent = UiSchema.TaggedEnum({
   Navigated: { path: Schema.String },
@@ -596,8 +598,8 @@ function connect(frame: HTMLIFrameElement, initial: typeof FrameConfig.Type, emi
     // The same hot update can render the page again, so the element can be missing for a moment: try for 2 s.
     const restyle = (tries: number) => {
       if (!config.element || pathOf(win) !== config.selectedPath) return;
-      const node = doc.querySelector(config.element);
-      if (node) emit(FrameEvent.Restyled({ selection: selectionOf(node) }));
+      const nodes = [config.element, ...config.added].map(selector => doc.querySelector(selector));
+      if (nodes.every(node => node)) nodes.forEach(node => emit(FrameEvent.Restyled({ selection: selectionOf(node!) })));
       else if (tries > 0) restyleTimer = window.setTimeout(() => restyle(tries - 1), 100);
     };
     const styles = new MutationObserver(records => {

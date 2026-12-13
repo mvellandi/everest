@@ -40,6 +40,7 @@ export function variantConfig(model: Board, id: string, options: { path: string 
     } : null,
     selected: targetSelector,
     element: target ? selectorFor(target.identity, 'one') : null,
+    added: targets.slice(1).map(entry => selectorFor(entry.identity, 'one')),
     selectedAdditional: Boolean(target && target.variant !== selected?.variant),
     selectedPath: target?.path ?? null,
     forced: targetSelector && scope.interaction !== 'base' ? { selector: targetSelector, interaction: scope.interaction } : null,
