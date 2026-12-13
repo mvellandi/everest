@@ -78,6 +78,8 @@ export const Board = Schema.Struct({
    * that variant: `linked` is empty, and All variants is off.
    */
   added: Schema.Array(Target),
+  /** Style drafts that a preview checked and that would not show after Save (FrameEvent `SaveChecked`). */
+  unsaved: Schema.Array(Schema.String),
   /** The matching elements in other variants that the selection also includes. Each edit applies to them too. */
   linked: Schema.Array(Target),
   scope: Scope,

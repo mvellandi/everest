@@ -368,6 +368,44 @@ test('the Twitter profile variants can be compared and inspected', async ({ page
   await expect(status(page)).toHaveText('Profile has no folder of its own, so Save cannot write its styles. Remove its style edits, or describe the change in a note for an agent.');
 });
 
+test('Save refuses an edit that would not show after Save, because a stronger source rule wins over the saved rule', async ({ page }) => {
+  await page.goto(board + '&path=%2Fmission');
+  const quest = frame(page, 'Field Quest');
+  const section = quest.locator('.narrow > section.section').first();
+  const changes = page.getByRole('region', { name: 'Changes', exact: true });
+  // A source rule that is more specific than the rule that Save records for the paragraph (`:not(#id)` counts as an ID).
+  await section.locator('p.intro').evaluate(node => {
+    const style = node.ownerDocument.createElement('style');
+    style.textContent = '.narrow p.intro:not(#review-test) { color: rgb(1, 2, 3); }';
+    node.ownerDocument.head.prepend(style);
+  });
+  const color = (selector: string) => section.locator(selector).evaluate(node => getComputedStyle(node).color);
+  for (const [selector, value] of [['p.intro', '#c80000'], ['h2', '#007a00']]) {
+    await page.getByRole('button', { name: 'Select element' }).click();
+    await section.locator(selector).click({ force: true });
+    await waitForSettled(page);
+    await page.getByLabel('Text color', { exact: true }).fill(value);
+    await waitForSettled(page);
+  }
+  // The draft has !important, so the preview shows it anyway.
+  await expect.poll(() => color('p.intro')).toBe('rgb(200, 0, 0)');
+
+  const row = changes.getByRole('group', { name: 'Edits' });
+  await row.locator('summary').first().click();
+  const item = (label: string) => row.getByRole('listitem').filter({ has: page.getByRole('button', { name: label, exact: true }) });
+  await expect(item('main › p.intro')).toContainText('Does not show after Save: a stronger rule wins.');
+  await expect(item('main › h2')).not.toContainText('Does not show after Save');
+  await row.getByRole('button', { name: 'Save edits' }).click();
+  await expect(status(page)).toHaveText('1 edit would not show after Save, because a stronger rule in the source wins: main › p.intro. Remove it, or describe the change in a note for an agent.');
+
+  // Without that edit, Save goes on (the test queue stops before it writes).
+  await row.getByRole('button', { name: 'Remove change to main › p.intro' }).click();
+  await waitForSettled(page);
+  await row.getByRole('button', { name: 'Save edits' }).click();
+  await waitForSettled(page);
+  await expect(status(page)).toHaveText('The test queue does not save edits.');
+});
+
 for (const width of [390, 1280]) {
   test(`the board has no horizontal overflow in a ${width} px window`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });

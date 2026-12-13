@@ -38,11 +38,12 @@ const what = (change: Change) => change.style
   ? `${change.style.property} ${change.style.before} → ${change.style.after}`
   : change.text ? `${change.text.before} → ${change.text.after}` : change.note ?? '';
 
-function changeList(h: Html.H<Message>, changes: readonly Change[], removable = false) {
+function changeList(h: Html.H<Message>, changes: readonly Change[], removable = false, losing: readonly string[] = []) {
   return h.ul.class('row-changes').children(changes.map(change => h.li.key(change.id).children(
     h.button.class('link').attr('type', 'button').on('click', Message.Reveal({ change })).children(change.element.label),
     h.span.class('where').children(h.code(change.path), scopeText(change)),
     h.span.class('what').children(what(change)),
+    losing.includes(change.id) && h.span.class('warning').children('Does not show after Save: a stronger rule wins.'),
     removable && h.button.class('remove').attrs({ type: 'button', 'aria-label': `Remove change to ${change.element.label}` })
       .on('click', Message.Remove({ id: change.id })).children('✕'),
   )));
@@ -124,7 +125,7 @@ function editsRow(h: Html.H<Message>, model: Board, edits: Edits) {
       failed && h.p.class('reason').children(failed.reason ?? `Save ${failed.status}.`),
       variants.map(group => h.section.key(group.id).attr('aria-label', `${group.name} edits`).children(
         h.h3(group.name),
-        changeList(h, styles.filter(change => change.variant === group.id), !running),
+        changeList(h, styles.filter(change => change.variant === group.id), !running, model.unsaved),
       )),
       groups.filter(group => group.chosen?.handling !== 'request').map(group => textGroupView(h, model, group, !running)),
     ),

@@ -45,6 +45,12 @@ export function variantConfig(model: Board, id: string, options: { path: string 
     selectedPath: target?.path ?? null,
     forced: targetSelector && scope.interaction !== 'base' ? { selector: targetSelector, interaction: scope.interaction } : null,
     request: request?.variant === id ? request : null,
+    // Only a variant with its own folder can save styles (manifest `source`).
+    saves: !appFor(app).groups.find(group => group.id === id)?.source ? [] : model.changes.filter(change =>
+      change.app === app && change.variant === id && change.style && change.element.rule).map(change => ({
+      id: change.id, variant: id, path: change.path, selector: change.element.selector, rule: change.element.rule,
+      media: change.scope.media, interaction: change.scope.interaction, property: change.style!.property, value: change.style!.after,
+    })),
   };
 }
 

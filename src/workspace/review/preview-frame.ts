@@ -1,7 +1,7 @@
 import { Mount, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import { Effect, Queue, Schema, Stream } from 'effect';
-import { ForcedStateSchema, Identity, Source, State, Theme, Viewport, forceAttribute } from './change-set';
+import { ForcedStateSchema, Identity, Interaction, Source, State, Theme, Viewport, forceAttribute } from './change-set';
 import { availableStates, ensureStateTwins, setState } from './state-twins';
 import { startStep, stateOf, stepDone } from './state-steps';
 import { ownTextNode, showTexts, sourceText } from './text-drafts';
@@ -89,6 +89,12 @@ export const Selection = Schema.Struct({
   /** The component state that shows the element, found through accessible roles, or null. */
   context: Schema.NullOr(StateStep),
 });
+/** A style draft in the form that Save writes (queue/edit-source.ts): the variant, its recorded rule, and the value. */
+export const SaveDraft = Schema.Struct({
+  id: Schema.String, variant: Schema.String, path: Schema.String, selector: Schema.String, rule: Schema.String,
+  media: Schema.String, interaction: Interaction, property: Schema.String, value: Schema.String,
+});
+export type SaveDraft = typeof SaveDraft.Type;
 const Request = Schema.Struct({
   selector: Schema.String, token: Schema.Int, scroll: Schema.Boolean,
   /** The other elements of a multi-selection. The request finishes only when every element is on the page. */
@@ -122,10 +128,12 @@ export const FrameConfig = Schema.Struct({
   /** The elements to show in a forced state. In Focus, the selection outline gives way to the focus ring. */
   forced: Schema.NullOr(Schema.Struct({ selector: Schema.String, interaction: ForcedStateSchema })),
   request: Schema.NullOr(Request),
+  /** This variant's style drafts. The frame checks that each shows in the form that Save writes (`SaveChecked`). */
+  saves: Schema.Array(SaveDraft),
 });
 /** A page to look at: no drafts, selection, or navigation. */
 export const viewConfig: typeof FrameConfig.Type = {
-  path: null, css: '', texts: [], picking: false, link: null, selected: null, element: null, added: [], selectedAdditional: false, selectedPath: null, forced: null, request: null,
+  path: null, css: '', texts: [], picking: false, link: null, selected: null, element: null, added: [], selectedAdditional: false, selectedPath: null, forced: null, request: null, saves: [],
 };
 export const FrameEvent = UiSchema.TaggedEnum({
   Navigated: { path: Schema.String },
@@ -146,6 +154,8 @@ export const FrameEvent = UiSchema.TaggedEnum({
   Restyled: { selection: Selection },
   /** The drafts changed: the size and the parent layout of the element at `selector` (FrameConfig `element`), measured again. */
   Measured: { selector: Schema.String, live: LiveSize, parent: Schema.NullOr(ParentLayout) },
+  /** The drafts that the frame checked on its page (FrameConfig `saves`), and those that would not show after Save. */
+  SaveChecked: { checked: Schema.Array(Schema.String), failing: Schema.Array(Schema.String) },
 });
 
 function upsertStyle(doc: Document, id: string, css: string) {
@@ -160,6 +170,63 @@ function upsertStyle(doc: Document, id: string, css: string) {
     doc.head.append(style);
   }
   if (style.textContent !== css) style.textContent = css;
+}
+
+/** The probe goes where the variant's edits.css loads: after it, or after the variant's last own stylesheet. */
+function placeProbe(doc: Document, probe: HTMLStyleElement, variant: string) {
+  const own = [...doc.head.querySelectorAll('style[data-vite-dev-id]')]
+    .filter(style => (style.getAttribute('data-vite-dev-id') ?? '').includes(`/variants/${variant}/`));
+  const after = own.find(style => style.getAttribute('data-vite-dev-id')!.endsWith('/edits.css')) ?? own.at(-1);
+  if (after) after.after(probe);
+  else doc.head.append(probe);
+}
+
+/**
+ * The drafts on this page that would not show after Save. A draft uses `!important`, so it shows even where a stronger
+ * source rule wins. Save writes the recorded rule after the variant's prefix, without `!important`, in edits.css
+ * (queue/edit-source.ts). The check turns the drafts off, puts that form where edits.css loads, and compares each
+ * element's value with the draft's. Drafts in another state or on another page stay unchecked.
+ */
+function checkSaves(doc: Document, saves: readonly SaveDraft[]) {
+  const win = doc.defaultView!;
+  const page = pathOf(win);
+  const targets = saves.filter(save => save.interaction === 'base' && save.path === page).flatMap(save => {
+    try {
+      const nodes = [...doc.querySelectorAll(save.selector)];
+      return nodes.length ? [{ save, nodes }] : [];
+    } catch {
+      return [];
+    }
+  });
+  if (!targets.length) return { checked: [], failing: [] };
+  return still(doc.documentElement, () => {
+    const read = () => targets.map(({ save, nodes }) => nodes.map(node => win.getComputedStyle(node).getPropertyValue(save.property)));
+    const shown = read();
+    const sheet = (doc.getElementById('review-draft') as HTMLStyleElement | null)?.sheet;
+    const wasDisabled = sheet?.disabled ?? false;
+    const probes = [...new Set(targets.map(({ save }) => save.variant))].map(variant => {
+      const probe = doc.createElement('style');
+      probe.id = 'review-save-probe';
+      probe.textContent = targets.filter(({ save }) => save.variant === variant).map(({ save }) => {
+        const prefix = `:is(.${CSS.escape(variant)}, [data-variant="${CSS.escape(variant)}"])`;
+        const rule = `${prefix} ${save.rule} { ${save.property}: ${save.value}; }`;
+        return save.media ? `@media ${save.media} { ${rule} }` : rule;
+      }).join('\n');
+      placeProbe(doc, probe, variant);
+      return probe;
+    });
+    try {
+      if (sheet) sheet.disabled = true;
+      const saved = read();
+      return {
+        checked: targets.map(({ save }) => save.id),
+        failing: targets.filter((_, index) => saved[index].some((value, node) => value !== shown[index][node])).map(({ save }) => save.id),
+      };
+    } finally {
+      probes.forEach(probe => probe.remove());
+      if (sheet) sheet.disabled = wasDisabled;
+    }
+  });
 }
 
 /** The element that a click selects: an icon as a whole, not one of its shapes. */
@@ -487,6 +554,19 @@ function connect(frame: HTMLIFrameElement, initial: typeof FrameConfig.Type, emi
       const node = doc.querySelector(element);
       if (node) emit(FrameEvent.Measured({ selector: element, ...still(node, () => measure(win, node)) }));
     };
+    // Check the drafts in their saved form after the drafts or the page change. Send only a new result.
+    let saveTimer: number | undefined;
+    let sentSaves = '';
+    const scheduleSaveCheck = () => {
+      window.clearTimeout(saveTimer);
+      saveTimer = window.setTimeout(() => {
+        const result = checkSaves(doc, config.saves);
+        const key = JSON.stringify(result);
+        if (key === sentSaves) return;
+        sentSaves = key;
+        emit(FrameEvent.SaveChecked(result));
+      }, 150);
+    };
     let previousForced: string | undefined;
     apply = () => {
       ensureStateTwins(doc);
@@ -502,6 +582,7 @@ function connect(frame: HTMLIFrameElement, initial: typeof FrameConfig.Type, emi
         if (forced) setState(doc.querySelectorAll(forced.selector), forced.interaction);
       }
       remeasure();
+      scheduleSaveCheck();
       if (config.path !== sentPath) {
         // A frame that becomes active reports its state again: the board drops the events of an inactive frame.
         if (sentPath === null) {
@@ -596,6 +677,7 @@ function connect(frame: HTMLIFrameElement, initial: typeof FrameConfig.Type, emi
       showSelection();
       showDrafts();
       checkLink();
+      scheduleSaveCheck();
     });
     observer.observe(doc.body, { childList: true, subtree: true, characterData: true });
     // A Vite hot update replaces a style sheet and drops its twin rules. It can also change the selected element's
@@ -626,6 +708,7 @@ function connect(frame: HTMLIFrameElement, initial: typeof FrameConfig.Type, emi
       styles.disconnect();
       window.clearTimeout(timer);
       window.clearTimeout(restyleTimer);
+      window.clearTimeout(saveTimer);
       restore.forEach(reset => reset());
     };
     apply();

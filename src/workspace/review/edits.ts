@@ -24,12 +24,14 @@ export function editsOf(model: Board) {
   const batch = editBatchOf(model.queue, model.app);
   const running = model.saving || (batch !== null && ['queued', 'claimed', 'candidate', 'accepting', 'prepared'].includes(batch.status));
   const failed = !running && batch !== null && ['failed', 'blocked', 'stale'].includes(batch.status) ? batch : null;
-  return { styles, texts, groups, finding, entries, running, failed };
+  // Style drafts that a preview found would not show after Save: a stronger source rule wins over the saved form.
+  const losing = styles.filter(change => model.unsaved.includes(change.id));
+  return { styles, texts, groups, finding, entries, running, failed, losing };
 }
 
 /** The input of Save, or why Save cannot run now. */
 export function editInput(model: Board): EditInput | string {
-  const { styles, texts, finding } = editsOf(model);
+  const { styles, texts, finding, losing } = editsOf(model);
   if (finding) return 'Finding the texts in source. Save again in a moment.';
   if (!styles.length && !texts.length) return 'No edits to save.';
   const unknown = styles.find(change => !change.element.rule);
@@ -38,6 +40,9 @@ export function editInput(model: Board): EditInput | string {
   const groups = appFor(model.app).groups;
   const shared = styles.find(change => !groups.find(group => group.id === change.variant)?.source);
   if (shared) return `${shared.variantName} has no folder of its own, so Save cannot write its styles. Remove its style edits, or describe the change in a note for an agent.`;
+  if (losing.length) {
+    return `${losing.length === 1 ? '1 edit' : `${losing.length} edits`} would not show after Save, because a stronger rule in the source wins: ${losing.map(change => change.element.label).join(', ')}. Remove ${losing.length === 1 ? 'it' : 'them'}, or describe the change in a note for an agent.`;
+  }
   const variants = [...new Set([...styles.map(change => change.variant), ...texts.flatMap(group => group.variants)])].sort();
   return {
     app: model.app,

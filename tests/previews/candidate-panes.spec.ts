@@ -67,6 +67,39 @@ test('Save commits the style and text edits at once; the frames show the drafts 
   await page.getByLabel('Show changes in previews').count().then(count => expect(count).toBe(0));
 });
 
+test('A saved edit gives the previewed result from source alone: the element changes, its neighbor and another variant do not', async ({ page }) => {
+  await page.goto(`${repository.url}/review/?variants=field-quest,pocket-atlas&width=390&path=/mission`);
+  const headings = (title: string) => page.frameLocator(`iframe[title="${title} at 390 px"]`).locator('.narrow > section.section > h2');
+  const colors = (title: string) => headings(title).evaluateAll(nodes => nodes.map(node => getComputedStyle(node).color));
+  await expect(headings('Field Quest')).toHaveCount(3);
+  const quest = await colors('Field Quest');
+  const atlas = await colors('Pocket Atlas');
+  const purple = 'rgb(122, 31, 156)';
+  expect(quest[1]).not.toBe(purple);
+
+  await page.getByRole('button', { name: 'Select element' }).click();
+  await headings('Field Quest').nth(1).click({ force: true });
+  await waitForSettled(page);
+  await page.getByLabel('Text color', { exact: true }).fill('#7a1f9c');
+  await waitForSettled(page);
+  const expected = quest.map((color, index) => index === 1 ? purple : color);
+  await expect.poll(() => colors('Field Quest')).toEqual(expected);
+
+  const row = page.getByRole('group', { name: 'Edits' });
+  await row.getByRole('button', { name: 'Save edits' }).click();
+  await expect(row.getByRole('button', { name: 'Saved' })).toHaveAttribute('data-state', 'accepted', { timeout: 60_000 });
+  await expect(row).toHaveCount(0);
+  expect(repository.git('show', 'HEAD:src/club-web/variants/field-quest/edits.css')).toMatch(/nth-of-type\(2\) > h2 \{\s*color: #7a1f9c/);
+  await expect.poll(() => colors('Field Quest'), { timeout: 15_000 }).toEqual(expected);
+  expect(await colors('Pocket Atlas')).toEqual(atlas);
+
+  // The variant page outside the board, with no board and no drafts, shows the same result.
+  await page.goto(`${repository.url}/club-web/?variant=field-quest#/mission`);
+  const standalone = page.locator('.narrow > section.section > h2');
+  await expect(standalone).toHaveCount(3);
+  await expect.poll(() => standalone.evaluateAll(nodes => nodes.map(node => getComputedStyle(node).color))).toEqual(expected);
+});
+
 test('A saved position reads back from the source: Center and Hug stay pressed after Save and after a reload', async ({ page }) => {
   await page.goto(`${repository.url}/review/?variants=field-quest,pocket-atlas&width=390&path=/live`);
   const list = page.frameLocator('iframe[title="Field Quest at 390 px"]').locator('.tabs-list');

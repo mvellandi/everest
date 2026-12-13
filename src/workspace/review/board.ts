@@ -306,7 +306,7 @@ const ReviewBoard = Html.component({
     const { preview, camera, ...location } = $.props.initial;
     const start: Board = {
       ...location, map: { ...closedMap, camera },
-      lead: null, lastShared: $.props.initial.path, missing: [], picking: false, selected: null, added: [], linked: [],
+      lead: null, lastShared: $.props.initial.path, missing: [], picking: false, selected: null, added: [], unsaved: [], linked: [],
       scope: defaultScope, linkAll: false, linkToken: 0, unlinkable: [], textPlans: {}, changes: $.props.changes, showChanges: true, note: '', status: '',
       storageFailed: false, syncError: '',
       columnWidth: 0, request: null, requestToken: 0, sides: [], hint: null, queue: null, queueBusy: false, saving: false, finished: [], accepting: [],
@@ -516,6 +516,10 @@ const ReviewBoard = Html.component({
           return restyled(model, variant, event.selection);
         case 'Measured':
           return measured(model, variant, event);
+        case 'SaveChecked': {
+          const unsaved = [...model.unsaved.filter(id => !event.checked.includes(id)), ...event.failing];
+          return unsaved.length === model.unsaved.length && unsaved.every(id => model.unsaved.includes(id)) ? model : $.evolve({ unsaved });
+        }
       }
     },
     ChoseAncestor: ($, { selector }) => {
