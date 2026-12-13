@@ -10,7 +10,7 @@ import { CopySchema, type Copy } from './copy';
 const principles = (copy: Copy) => [
   { icon: BookOpen, title: copy.missionBookTitle, text: copy.missionBookText, action: copy.missionBookAction, to: '/book' },
   { icon: Users, title: copy.missionMembersTitle, text: copy.missionMembersText, action: copy.missionMembersAction, to: '/members' },
-  { icon: Radio, title: copy.missionAirtimeTitle, text: copy.missionAirtimeText, action: copy.missionAirtimeAction, to: '/live/apply' },
+  { icon: Radio, title: copy.missionAirtimeTitle, text: copy.missionAirtimeText, action: copy.contributeTitle, to: '/live/apply' },
 ];
 
 export const MissionPage = Html.component({

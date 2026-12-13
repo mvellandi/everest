@@ -89,7 +89,7 @@ export const LivePage = Html.component({
             h.section(
               h.div.class('cluster').children(h.span.class('badge badge-secondary').children(icon(h, Radio), ' ', live.eyebrow), h.span.class('fine').children(live.date)),
               h.h2.class('section').children(live.title), h.p.class('intro').children(live.description),
-              DemoPlayer(h, { props: { title: 'Big Tech Club Live' } }),
+              DemoPlayer(h, { props: { title: copy.liveEyebrow } }),
               h.section.class('section rule').children(
                 h.div.class('section-heading').children(h.div(h.p.class('eyebrow').children(copy.liveChatEyebrow), h.h2(copy.liveChatTitle)), icon(h, MessageSquare)),
                 h.ul.class('chat').attrs({ 'aria-live': 'polite', 'aria-relevant': 'additions' }).children(
@@ -137,9 +137,9 @@ export const LivePage = Html.component({
   },
 });
 
-const formats = [
-  { value: 'segment', label: 'Programmed segment' },
-  { value: 'short', label: 'Short interview or topic contribution' },
+const formats = (copy: Copy) => [
+  { value: 'segment', label: copy.contributeFormatSegment },
+  { value: 'short', label: copy.contributeFormatShort },
 ];
 const Preview = Schema.Struct({ topic: Schema.String, example: Schema.String, takeaway: Schema.String, format: Schema.String });
 const PitchMessage = UiSchema.TaggedEnum({ Selected: { format: Schema.String }, Previewed: { fields: Preview } });
@@ -147,7 +147,7 @@ const previewHeading = Html.ref('PitchPreview', 'h2');
 
 export const ContributePage = Html.component({
   name: 'ContributePage',
-  props: Schema.Struct({ format: Schema.String }),
+  props: Schema.Struct({ format: Schema.String, copy: CopySchema }),
   model: Schema.Struct({ format: Schema.String, preview: Schema.NullOr(Preview) }),
   message: PitchMessage,
 }).make({
@@ -156,45 +156,45 @@ export const ContributePage = Html.component({
     Selected: ($, { format }) => $.evolve({ format }),
     Previewed: ($, { fields }) => $.evolve({ preview: fields }).run(HtmlCommand.focus(previewHeading, () => Component.noop)),
   },
-  head: () => [Head.title('Contribute to a session · Big Tech Club')],
-  view: (h, { format, preview }) => h.div.class('narrow').children(
-    backLink(h, '/live', 'Live program'),
-    pageIntro(h, {
-      eyebrow: 'Bring a useful example', title: 'Contribute to a session',
-      intro: 'Tell the hosts what you would share and what viewers would learn. This prototype creates a local preview and sends nothing.',
-    }),
-    h.form.class('pitch-form').on('submit', ({ fields }) => PitchMessage.Previewed({ fields: {
-      format: formats.find(item => item.value === format)?.label ?? format,
-      topic: (fields.topic ?? '').trim(), example: (fields.example ?? '').trim(), takeaway: (fields.takeaway ?? '').trim(),
-    } })).children(
-      SelectField(h, {
-        props: { label: 'Contribution format', name: 'format', value: format, options: formats },
-        onEmit: { Changed: ({ value }) => PitchMessage.Selected({ format: value }) },
-      }),
-      h.div.class('field').children(
-        h.label.attr('for', 'topic').children('Working title'),
-        h.input.class('field-control').id('topic').attrs({ name: 'topic', required: '', maxlength: '100', placeholder: 'A clear, specific session title' }),
-      ),
-      h.div.class('field').children(
-        h.label.attr('for', 'example').children('What example would you bring?'),
-        h.textarea.class('field-control min-h-28 resize-y').id('example').attrs({
-          name: 'example', rows: '4', maxlength: '500', required: '', placeholder: 'Describe the workflow, code, evaluation, or incident you would show.',
+  head: ({ props }) => [Head.title(`${props.copy.contributeTitle} · Big Tech Club`)],
+  view: (h, { format, preview }) => {
+    const { copy } = h.props;
+    return h.div.class('narrow').children(
+      backLink(h, '/live', copy.contributeBack),
+      pageIntro(h, { eyebrow: copy.contributeEyebrow, title: copy.contributeTitle, intro: copy.contributeIntro }),
+      h.form.class('pitch-form').on('submit', ({ fields }) => PitchMessage.Previewed({ fields: {
+        format: formats(copy).find(item => item.value === format)?.label ?? format,
+        topic: (fields.topic ?? '').trim(), example: (fields.example ?? '').trim(), takeaway: (fields.takeaway ?? '').trim(),
+      } })).children(
+        SelectField(h, {
+          props: { label: copy.contributeFormatLabel, name: 'format', value: format, options: formats(copy) },
+          onEmit: { Changed: ({ value }) => PitchMessage.Selected({ format: value }) },
         }),
+        h.div.class('field').children(
+          h.label.attr('for', 'topic').children(copy.contributeWorkingTitle),
+          h.input.class('field-control').id('topic').attrs({ name: 'topic', required: '', maxlength: '100', placeholder: 'A clear, specific session title' }),
+        ),
+        h.div.class('field').children(
+          h.label.attr('for', 'example').children(copy.contributeExampleLabel),
+          h.textarea.class('field-control min-h-28 resize-y').id('example').attrs({
+            name: 'example', rows: '4', maxlength: '500', required: '', placeholder: 'Describe the workflow, code, evaluation, or incident you would show.',
+          }),
+        ),
+        h.div.class('field').children(
+          h.label.attr('for', 'takeaway').children(copy.contributeTakeawayLabel),
+          h.textarea.class('field-control min-h-28 resize-y').id('takeaway').attrs({
+            name: 'takeaway', rows: '4', maxlength: '500', required: '', placeholder: 'Name the practical outcome for the audience.',
+          }),
+        ),
+        h.div(h.button.class(buttonClass()).attr('type', 'submit').children(copy.contributeSubmit)),
+        h.p.class('fine').children(copy.contributeFine),
       ),
-      h.div.class('field').children(
-        h.label.attr('for', 'takeaway').children('What should viewers take away?'),
-        h.textarea.class('field-control min-h-28 resize-y').id('takeaway').attrs({
-          name: 'takeaway', rows: '4', maxlength: '500', required: '', placeholder: 'Name the practical outcome for the audience.',
-        }),
+      preview && h.section.class('section rule').attr('aria-labelledby', 'preview-heading').children(
+        h.p.class('eyebrow').children(preview.format),
+        h.h2.id('preview-heading').ref(previewHeading).attr('tabindex', '-1').children(preview.topic),
+        h.h3(copy.contributeExampleHeading), h.p.class('intro pitch-preview').children(preview.example),
+        h.h3(copy.contributeTakeawayHeading), h.p.class('intro pitch-preview').children(preview.takeaway),
       ),
-      h.div(h.button.class(buttonClass()).attr('type', 'submit').children('Preview application')),
-      h.p.class('fine').children('Your application stays in this browser view. No data is transmitted.'),
-    ),
-    preview && h.section.class('section rule').attr('aria-labelledby', 'preview-heading').children(
-      h.p.class('eyebrow').children(preview.format),
-      h.h2.id('preview-heading').ref(previewHeading).attr('tabindex', '-1').children(preview.topic),
-      h.h3('Example'), h.p.class('intro pitch-preview').children(preview.example),
-      h.h3('Audience takeaway'), h.p.class('intro pitch-preview').children(preview.takeaway),
-    ),
-  ),
+    );
+  },
 });

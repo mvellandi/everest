@@ -37,7 +37,6 @@ export const defaultCopy = {
   missionMembersAction: 'Find members',
   missionAirtimeTitle: 'Give good ideas airtime',
   missionAirtimeText: 'Pitch a timed walkthrough, join a short interview, or bring a perspective to a topic the show is already covering.',
-  missionAirtimeAction: 'Contribute to a session',
   bookEyebrow: 'The Big Tech Club field guide',
   bookFactChapters: 'Five chapters',
   bookFactPace: 'Read at your pace',
@@ -83,6 +82,20 @@ export const defaultCopy = {
   memberNextTitle: 'Useful places to go next',
   memberRecommended: 'Recommended chapter',
   memberLocationsNote: ' Member locations are approximate. Members choose which links to publish.',
+  contributeBack: 'Live program',
+  contributeEyebrow: 'Bring a useful example',
+  contributeTitle: 'Contribute to a session',
+  contributeIntro: 'Tell the hosts what you would share and what viewers would learn. This prototype creates a local preview and sends nothing.',
+  contributeFormatLabel: 'Contribution format',
+  contributeFormatSegment: 'Programmed segment',
+  contributeFormatShort: 'Short interview or topic contribution',
+  contributeWorkingTitle: 'Working title',
+  contributeExampleLabel: 'What example would you bring?',
+  contributeTakeawayLabel: 'What should viewers take away?',
+  contributeSubmit: 'Preview application',
+  contributeFine: 'Your application stays in this browser view. No data is transmitted.',
+  contributeExampleHeading: 'Example',
+  contributeTakeawayHeading: 'Audience takeaway',
 };
 
 export type CopyKey = keyof typeof defaultCopy;
