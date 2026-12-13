@@ -45,7 +45,7 @@ test('centers an inline flex box in a block parent and resets the edit', async (
   await page.getByRole('navigation', { name: 'Element path' }).getByRole('button', { name: 'div.tabs-list' }).click();
   await waitForSettled(page);
   const inspector = page.getByRole('region', { name: 'Inspector' });
-  await inspector.getByRole('button', { name: 'Center horizontally in parent' }).click();
+  await inspector.getByRole('region', { name: 'In parent' }).getByRole('button', { name: 'Center in the parent' }).click();
   await waitForSettled(page);
   await expect.poll(async () => { const p = await position(); return Math.abs(p.left - p.right); }).toBeLessThan(1);
   expect((await position()).display).toBe('flex');
@@ -72,10 +72,12 @@ test('a flex child without free space disables its choices and selects its paren
     .toHaveAttribute('aria-current', 'true');
   await expect(inspector.getByRole('region', { name: 'Layout' })).toBeVisible();
   // The cluster wraps onto two lines, so it is as wide as its parent even when it hugs its contents.
-  await expect(parent.getByRole('button', { name: 'Center horizontally in parent' })).toBeDisabled();
+  for (const name of ['Left in the parent', 'Center in the parent', 'Right in the parent']) {
+    await expect(parent.getByRole('button', { name })).toBeDisabled();
+  }
 });
 
-test('centering a full-width block in a block parent also hugs its contents', async ({ page }) => {
+test('Left, Center, and Right place a full-width block in a block parent and hug its contents', async ({ page }) => {
   await page.goto(board + '&path=/live');
   const eyebrow = frame(page, 'Pocket Atlas').locator('p.eyebrow').first();
   const position = () => eyebrow.evaluate(node => {
@@ -88,9 +90,14 @@ test('centering a full-width block in a block parent also hugs its contents', as
   await eyebrow.click({ force: true });
   await waitForSettled(page);
   const parent = page.getByRole('region', { name: 'Inspector' }).getByRole('region', { name: 'In parent' });
-  await parent.getByRole('button', { name: 'Center horizontally in parent' }).click();
+  const center = parent.getByRole('button', { name: 'Center in the parent' });
+  await center.click();
   await waitForSettled(page);
   await expect.poll(async () => { const p = await position(); return [p.left > 20, Math.abs(p.left - p.right) <= 1]; }).toEqual([true, true]);
+  await expect(center).toHaveAttribute('aria-pressed', 'true');
+  await parent.getByRole('button', { name: 'Right in the parent' }).click();
+  await waitForSettled(page);
+  await expect.poll(async () => { const p = await position(); return [p.left > 20, p.right <= 1]; }).toEqual([true, true]);
   await parent.getByRole('button', { name: 'Reset position in parent' }).click();
   await waitForSettled(page);
   await expect.poll(position).toEqual(original);
