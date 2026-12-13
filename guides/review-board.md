@@ -56,7 +56,7 @@ The URL keeps the open page, the width, and the camera. A URL with `variants` op
 
 A request holds change records of format version 4, defined in `src/workspace/review/change-set.ts`. The development iframe bridge supplies the Effect UI component name and instance path. The `file` and `line` fields are `null`.
 
-Each change also records `element.state`, the state of the owning component instance when the reviewer selected the element:
+The board's own copy of each change (its local draft) also records `element.state`, the state of the owning component instance when the reviewer selected the element. A submitted change does not carry it: the queue sets `element.state` to `null` (`snapshot` in `queue/board-command.ts`), because a request must stay small. An agent gets the component name and instance path, and reproduces the state from the route, the scenario, and the declared component action. The local record has:
 
 - `model` and `props`: the instance's Model and props, encoded with its Schemas.
 - `entries`: the instance's message log entries in Wire format. `Story.fromLog(Component, entries, { path })` from `effect/ui/testing` replays them to that state, so an agent can reproduce it in a Story or Scene test.
@@ -73,7 +73,7 @@ Each change also records `element.state`, the state of the owning component inst
 - In a workspace frame, a page can move the focus only while it has the focus (`src/workspace/bridge.dev.ts`). Otherwise each page that loads takes the keyboard.
 - The board works only with development servers on the same origin.
 - A change records one variant. An edit with more selected variants records one change per variant. A fix for a shared component needs a note that names the other variants.
-- A variant joins the selection only when its preview has an element with the same selector on the same page. An element in a closed component state, such as another tab, is not found: open the state in that preview first, before you select the element.
+- A variant joins the selection only when its preview has a matching element on the same page: the same structure, or else the one element with the same text (see **More variants**). An element in a closed component state, such as another tab, is not found: open the state in that preview first, before you select the element.
 - Draft changes stay in this browser. Submitted requests stay in the local queue for this checkout.
 - An element without a review ID is identified by its child path from the nearest review ID, `main`, or `body`. A structural source change can break that path. The board reports when it cannot find the element of a change.
 - The inspector edits a fixed set of longhand CSS properties and an element's own text. Notes cover structure and behavior.
