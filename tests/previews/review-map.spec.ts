@@ -93,6 +93,43 @@ test('changing Map widths keeps the exact selection, scope and unfinished note',
   }
 });
 
+test('Shift-click on a Map page builds a group that stays across widths and into Compare', async ({ page }) => {
+  const mission = 'Club Web, Field Quest: Mission';
+  await openMap(page);
+  await open(page, mission);
+  const inspector = page.getByRole('region', { name: 'Inspector' });
+  const picked = inspector.getByRole('list', { name: 'Selected elements' });
+  const sectionIn = (width: number) => frame(page, 'Field Quest, Mission', width).locator('.narrow > section.section').first();
+  await press(page, sectionIn(390).locator(':scope > svg'));
+  await waitForSettled(page);
+  await page.keyboard.down('Shift');
+  await press(page, sectionIn(390).getByRole('heading', { level: 2 }));
+  await page.keyboard.up('Shift');
+  await waitForSettled(page);
+  await expect(picked.getByRole('listitem')).toHaveText(['main › svg.lucide', 'main › h2']);
+  const note = page.getByRole('textbox', { name: 'Note' });
+  await note.fill('Keep this unfinished.');
+
+  await page.getByRole('button', { name: 'Tablet (768 px)' }).click();
+  await waitForSettled(page);
+  await expect(picked.getByRole('listitem')).toHaveText(['main › svg.lucide', 'main › h2']);
+  await expect(sectionIn(768).locator('[data-review-selected]')).toHaveCount(2);
+  await expect(note).toHaveValue('Keep this unfinished.');
+
+  // All variants selects one element in each variant, so a group does not offer it.
+  await expect(inspector.getByRole('button', { name: 'All variants in Compare' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Compare variants' }).click();
+  await waitForSettled(page);
+  await expect(picked.getByRole('listitem')).toHaveText(['main › svg.lucide', 'main › h2']);
+  await expect(frame(page, 'Field Quest', 768).locator('.narrow > section.section').first().locator('[data-review-selected]')).toHaveCount(2);
+
+  // Shift-click on a selected element removes it. One element left: the full inspector returns.
+  await frame(page, 'Field Quest', 768).locator('.narrow > section.section').first().locator(':scope > svg').click({ modifiers: ['Shift'], force: true });
+  await waitForSettled(page);
+  await expect(picked).toHaveCount(0);
+  await expect(page.getByRole('navigation', { name: 'Element path' }).locator('[aria-current="true"]')).toHaveText('h2');
+});
+
 test('a page opens in place without a reload, and an edit stays visible after it closes', async ({ page }) => {
   await openMap(page);
   const before = await zoom(page).innerText();

@@ -24,15 +24,17 @@ function sizeOf(model: Board, columns: number) {
 /** The configuration of a live preview of one of the app's variants, with its drafts, selection, and links. */
 export function variantConfig(model: Board, id: string, options: { path: string | null; focused: boolean; picking: boolean }): typeof FrameConfig.Type {
   const { app, selected, request, scope } = model;
-  const target = targetsOf(model).find(entry => entry.variant === id);
-  const targetSelector = target ? selectorFor(target.identity, scope.instances) : null;
+  // A multi-selection has several targets in one variant. The outline shows all of them in the scope.
+  const targets = targetsOf(model).filter(entry => entry.variant === id);
+  const target = targets[0];
+  const targetSelector = target ? [...new Set(targets.map(entry => selectorFor(entry.identity, scope.instances)))].join(', ') : null;
   return {
     path: options.path,
     // Submitted drafts stay visible until their request closes: the frames show the intended design.
     css: model.showChanges ? changesCss(model.changes.filter(change => change.app === app && change.variant === id)) : '',
     texts: model.showChanges ? textDrafts(model.changes, app, id) : [],
     picking: options.picking && options.focused,
-    link: options.focused && selected !== null && selected.variant !== id ? {
+    link: options.focused && selected !== null && selected.variant !== id && !model.added.length ? {
       selector: targetSelector ?? selectorFor(selected.identity, scope.instances), text: selected.ownText,
       linked: Boolean(target), add: model.linkAll ? model.linkToken : null, token: model.linkToken,
     } : null,
@@ -60,7 +62,7 @@ export function variantFrames(h: Html.H<Message>, model: Board, base: string) {
     const src = frameUrl(base, group.entry, scenario, hasRoute ? path : lastShared);
     const returnPath = lastShared !== path ? lastShared : '/';
     const target = targets.find(entry => entry.variant === group.id);
-    const linkable = focused && selected !== null && selected.variant !== group.id;
+    const linkable = focused && selected !== null && selected.variant !== group.id && !model.added.length;
     const tag = !focused ? ' · standby' : target ? (target.variant === selected?.variant ? ' · selected' : ' · selected · additional')
       : linkable ? (model.unlinkable.includes(group.id) ? ' · no matching element' : ' · click to select here too') : '';
     return h.figure.key(group.id).class('frame').children(

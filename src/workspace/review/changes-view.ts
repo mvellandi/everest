@@ -27,6 +27,12 @@ function scopeText(change: Change) {
     + (change.action ? ` · ${change.action.label}` : '');
 }
 
+/** The element of the changes, or the first element and how many more. */
+function labelOf(changes: readonly Change[]) {
+  const labels = [...new Set(changes.map(change => change.element.label))];
+  return labels.length > 1 ? `${labels[0]} and ${labels.length - 1} more` : labels[0] ?? 'Change';
+}
+
 const what = (change: Change) => change.style
   ? `${change.style.property} ${change.style.before} → ${change.style.after}`
   : change.text ? `${change.text.before} → ${change.text.after}` : change.note ?? '';
@@ -155,15 +161,23 @@ function agentRows(model: Board, edits: Edits): AgentRow[] {
     && (!closedBatchStatuses.includes(batch.status) || model.finished.includes(batch.id)));
   const sent = open.map(batch => {
     const changes = requestOf(batch)?.submission.changes ?? [];
-    return { key: batch.id, label: changes[0]?.element.label ?? 'Change', changes, ids: [], batch, proposal: null, reason: batch.reason, text: null };
+    return { key: batch.id, label: labelOf(changes), changes, ids: [], batch, proposal: null, reason: batch.reason, text: null };
   });
   const proposals = (queue?.requests ?? []).filter(request => request.submission.app === model.app && request.status === 'proposed')
     .map(request => ({
-      key: request.id, label: request.submission.changes[0].element.label, changes: request.submission.changes, ids: [],
+      key: request.id, label: labelOf(request.submission.changes), changes: request.submission.changes, ids: [],
       batch: null, proposal: request, reason: 'An agent proposed this change.', text: null,
     }));
-  const notes = unsubmitted(model.changes, model.queue).filter(change => change.app === model.app && changeKind(change) === 'note')
-    .map(change => ({ key: change.id, label: change.element.label, changes: [change], ids: [change.id], batch: null, proposal: null, reason: null, text: null }));
+  // The notes of one action (one group) are one row: Send, Remove, and Reveal apply to all of them.
+  const grouped = new Map<string, Change[]>();
+  for (const change of unsubmitted(model.changes, model.queue)) {
+    if (change.app !== model.app || changeKind(change) !== 'note') continue;
+    const key = change.group ?? change.id;
+    grouped.set(key, [...grouped.get(key) ?? [], change]);
+  }
+  const notes = [...grouped.values()].map(changes => ({
+    key: changes[0].id, label: labelOf(changes), changes, ids: changes.map(change => change.id), batch: null, proposal: null, reason: null, text: null,
+  }));
   const texts = edits.groups.filter(group => group.chosen?.handling === 'request').map(group => ({
     key: group.plan + group.after, label: `Text ${group.before}`, changes: group.entries, ids: group.entries.map(change => change.id),
     batch: null, proposal: null, reason: null, text: group,

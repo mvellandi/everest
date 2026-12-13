@@ -7,7 +7,7 @@ import { applicationRoot, launchApplication } from '../../ui/mount';
 import { Message } from './board-message';
 import {
   Board, Width, activeGroups, appFor, apps, clearSelection, currentAction, defaultScope, findChange, focusFor, frameUrl,
-  addLinked, initialGroupIds, keepFocused, locationFields, measured, navigate, readBoard, restyled, select, sourceValue, targetsOf, toggleLinked, valuesFor,
+  addLinked, initialGroupIds, keepFocused, locationFields, measured, navigate, readBoard, restyled, select, sourceValue, targetsOf, toggleLinked, togglePick, valuesFor,
   type Selected,
 } from './board-state';
 import {
@@ -73,10 +73,14 @@ const persist = Command.make('SaveReviewChanges', {
   onFailure: () => Message.DraftsFailed(),
 })));
 
+// The notes of one action to several elements share a group ID (Change `group`).
 const recordChanges = Command.make('RecordReviewChanges', { args: { changes: Schema.Array(Change), request: Schema.Boolean } }, ({ changes, request }) =>
   Effect.sync(() => {
     const updatedAt = new Date().toISOString();
-    return Message.ChangesCommitted({ changes: changes.map(change => ({ ...change, id: crypto.randomUUID(), updatedAt })), request });
+    const group = changes.filter(change => change.note).length > 1 ? crypto.randomUUID() : null;
+    return Message.ChangesCommitted({
+      changes: changes.map(change => ({ ...change, id: crypto.randomUUID(), updatedAt, group: change.note ? group : null })), request,
+    });
   }),
 );
 
@@ -231,10 +235,11 @@ function moved(before: Board, next: Board) {
   return { model: planned.model, commands: [updateLocation(planned.model), ...release, ...keepNote(before, next), ...planned.commands] as const };
 }
 
-/** A request to select the element again in the page that the board shows next. */
+/** A request to select the element, and the elements added to it, again in the page that the board shows next. */
 const reselect = (model: Board, target: Selected | null, linkAll = false) => target && {
   variant: target.variant, selector: selectorFor(target.identity, 'one'), token: model.requestToken + 1,
   scroll: true, scope: model.scope, action: target.action, linkAll,
+  more: target === model.selected ? model.added.map(entry => selectorFor(entry.identity, 'one')) : [],
 };
 
 /** The open page in every variant that has its route, or the app's first variants. With `linkAll`, Compare selects the element in all of them. */
@@ -281,7 +286,7 @@ function newChange(model: Board, target: Selected, change: Partial<Pick<Change, 
     element: { ...identity, selector: selectorFor(identity, model.scope.instances), rule: rules[model.scope.instances], text, source, state },
     scope: change.text ? textScope(model.scope) : model.scope,
     action,
-    style: null, text: null, note: null,
+    style: null, text: null, note: null, group: null,
     ...change,
   };
 }
@@ -301,7 +306,7 @@ const ReviewBoard = Html.component({
     const { preview, camera, ...location } = $.props.initial;
     const start: Board = {
       ...location, map: { ...closedMap, camera },
-      lead: null, lastShared: $.props.initial.path, missing: [], picking: false, selected: null, linked: [],
+      lead: null, lastShared: $.props.initial.path, missing: [], picking: false, selected: null, added: [], linked: [],
       scope: defaultScope, linkAll: false, linkToken: 0, unlinkable: [], textPlans: {}, changes: $.props.changes, showChanges: true, note: '', status: '',
       storageFailed: false, syncError: '',
       columnWidth: 0, request: null, requestToken: 0, sides: [], hint: null, queue: null, queueBusy: false, saving: false, finished: [], accepting: [],
@@ -460,7 +465,10 @@ const ReviewBoard = Html.component({
         }
         case 'Selected': {
           if (event.requestToken !== null && model.request?.token !== event.requestToken) return model;
-          const selected = select(model, variant, event.selection, model.request?.scope ?? undefined);
+          // Shift-click in the selected element's variant changes the group. The Note box keeps its text for the group.
+          if (event.add && model.selected?.variant === variant) return togglePick(model, event.selection);
+          const first = select(model, variant, event.selection, model.request?.scope ?? undefined);
+          const selected = event.more.reduce(togglePick, first);
           const next = model.request?.linkAll ? { ...selected, linkAll: true } : selected;
           // A breadcrumb choice keeps the text in the Note box. Another element gets an empty box.
           if (event.requestToken !== null) return { ...next, note: model.note };
@@ -513,8 +521,8 @@ const ReviewBoard = Html.component({
     ChoseAncestor: ($, { selector }) => {
       if (!$.model.selected) return $.model;
       const token = $.model.requestToken + 1;
-      return $.evolve({ selected: null, linked: [], requestToken: token, request: {
-        variant: $.model.selected.variant, selector, token, scroll: false, scope: null, action: null, linkAll: false,
+      return $.evolve({ selected: null, added: [], linked: [], requestToken: token, request: {
+        variant: $.model.selected.variant, selector, token, scroll: false, scope: null, action: null, linkAll: false, more: [],
       } });
     },
     ClearedSelection: ($) => {
@@ -584,7 +592,8 @@ const ReviewBoard = Html.component({
       const queue = $.model.queue;
       if (request && queue && !$.model.queueBusy) {
         const next = { ...$.model, changes };
-        const { status, sets } = submissionOf(next, elementDrafts(next));
+        // Only the notes of this action: an older unsent note on the same element stays a draft.
+        const { status, sets } = submissionOf(next, changes.filter(entry => committed.some(change => change.id === entry.id)));
         if (!sets.length) return $.set({ ...next, status }).run(persist.make({ changes }));
         return $.set({ ...next, queueBusy: true, status }).run(
           persist.make({ changes }),
@@ -603,6 +612,7 @@ const ReviewBoard = Html.component({
         const next = moved($.model, toCompare($.model, true));
         return $.set(next.model).run(...next.commands);
       }
+      if (all && $.model.added.length) return $.model;
       return all ? $.evolve({ linkAll: true, linkToken: $.model.linkToken + 1 })
         : $.evolve({ linkAll: false, linked: [] });
     },
@@ -668,7 +678,7 @@ const ReviewBoard = Html.component({
       const model = $.model;
       const token = model.requestToken + 1;
       const action = currentAction(model.app, change.variant, change.action);
-      const request = { variant: change.variant, selector: change.element.selector, token, scroll: true, scope: change.scope, action, linkAll: false };
+      const request = { variant: change.variant, selector: change.element.selector, token, scroll: true, scope: change.scope, action, linkAll: false, more: [] };
       const width = Width.literals.find(width => width === change.viewport.width) ?? model.width;
       const tile = showingMap(model) ? tileFor(model, change) : null;
       const release = model.map.open && model.compare ? [closeCandidate.make({})] : [];

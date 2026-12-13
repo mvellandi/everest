@@ -83,6 +83,10 @@
 .inspector .crumbs button { padding: .05rem .4rem; border: 0; border-radius: 999px; background: var(--i-field); font-size: .72rem; cursor: pointer; }
 .inspector .crumbs button:hover { background: var(--i-line); }
 .inspector .crumbs button[aria-current] { background: var(--i-ink); color: var(--i-card); }
+/* The elements of a multi-selection, as chips like the path. */
+.inspector .picked { display: flex; flex-wrap: wrap; gap: .2rem; margin: 0; padding: 0; list-style: none; }
+.inspector .picked li { padding: .05rem .4rem; border-radius: 999px; background: var(--i-field); font-size: .72rem; overflow-wrap: anywhere; }
+.inspector .summary span { color: var(--i-muted); font-size: .8rem; }
 
 /* Note and details */
 .inspector textarea { font: inherit; padding: .35rem .45rem; border: 0; border-radius: .35rem; background: var(--i-field); resize: vertical; }

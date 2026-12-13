@@ -10,7 +10,7 @@ const change = (interaction: Change['scope']['interaction'], after: string): Cha
     selector: 'main > div > a.button', rule: '.hero a.button', text: 'Explore the landscape', source: null, state: null,
   },
   scope: { instances: 'one', media: '', interaction }, action: null,
-  style: { property: 'background-color', before: 'rgba(0, 0, 0, 0)', after }, text: null, note: null,
+  style: { property: 'background-color', before: 'rgba(0, 0, 0, 0)', after }, text: null, note: null, group: null,
 });
 
 test('a change recorded before Save decodes with an empty rule', () => {

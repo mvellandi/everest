@@ -107,6 +107,11 @@ export const Change = Schema.Struct({
   style: Schema.NullOr(Schema.Struct({ property: Schema.String, before: Schema.String, after: Schema.String })),
   text: Schema.NullOr(TextChange).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
   note: NullableString,
+  /**
+   * The notes that one action wrote to several elements share a group ID: they are one instruction. The Changes
+   * section shows them as one row, and an agent applies the note once, to all their elements together.
+   */
+  group: NullableString.pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
   updatedAt: Schema.String,
 });
 export type Change = typeof Change.Type;

@@ -926,3 +926,54 @@ test('Cmd/Ctrl+Shift+C toggles Select element, and Escape ends it, on the board 
   await page.keyboard.press('Escape');
   await expect(button).toHaveAttribute('aria-pressed', 'false');
 });
+
+test('Shift-click selects the icon and the heading of a Mission section, and Request change sends one note for both', async ({ page, baseURL }) => {
+  await page.goto(board + '&path=%2Fmission');
+  const quest = frame(page, 'Field Quest');
+  const section = quest.locator('.narrow > section.section').first();
+  const inspector = page.getByRole('region', { name: 'Inspector' });
+  const picked = inspector.getByRole('list', { name: 'Selected elements' });
+
+  // An older note on the heading stays a draft when the group's request goes.
+  await page.getByRole('button', { name: 'Select element' }).click();
+  await section.getByRole('heading', { level: 2 }).click({ force: true });
+  await waitForSettled(page);
+  await noteRow(page, 'main › h2', 'Older note on the heading.');
+  await page.keyboard.press('Escape');
+
+  await page.getByRole('button', { name: 'Select element' }).click();
+  // A click on the icon's stroke selects the icon, not one of its shapes.
+  await section.locator('svg path').first().click({ force: true });
+  await waitForSettled(page);
+  await expect(page.getByRole('navigation', { name: 'Element path' }).locator('[aria-current="true"]')).toHaveText('svg.lucide');
+  // Compare ends picking after a selection. Shift-click in the same preview still adds.
+  await section.getByRole('heading', { level: 2 }).click({ modifiers: ['Shift'], force: true });
+  await waitForSettled(page);
+  await expect(inspector.getByText('2 elements')).toBeVisible();
+  await expect(picked.getByRole('listitem')).toHaveText(['main › svg.lucide', 'main › h2']);
+  await expect(page.getByRole('navigation', { name: 'Element path' })).toHaveCount(0);
+  await expect(page.locator('figcaption', { hasText: 'Pocket Atlas' })).not.toContainText('click to select here too');
+
+  await inspector.getByRole('button', { name: 'Every similar element' }).click();
+  await waitForSettled(page);
+  await expect(inspector).toContainText('6 affected');
+  await expect(quest.locator('[data-review-selected]')).toHaveCount(6);
+
+  const note = 'In each section, put the icon and the heading in a row with a small gap.';
+  await page.getByRole('textbox', { name: 'Note' }).fill(note);
+  await page.getByRole('button', { name: 'Request change' }).click();
+  await waitForSettled(page);
+  await expect(status(page)).toHaveText('Sent to the agent.');
+  const listed = queueCli<{ batch: { id: string; revision: number }; requests: RequestRecord[] }[]>(baseURL!, 'list');
+  expect(listed).toHaveLength(1);
+  const changes = listed[0].requests[0].submission.changes;
+  expect(changes.map(change => [change.note, change.element.selector])).toEqual([
+    [note, 'main > div.wrap > div.narrow > section.section.rule > svg.lucide'],
+    [note, 'main > div.wrap > div.narrow > section.section.rule > h2'],
+  ]);
+  expect(changes[0].group).not.toBeNull();
+  expect(changes[1].group).toBe(changes[0].group);
+  await expect(page.getByRole('group', { name: 'main › svg.lucide and 1 more' })).toContainText('waiting for the agent');
+  await expect(page.getByRole('group', { name: 'main › h2' })).toContainText('not sent');
+  for (const entry of listed) await sendQueueOperation(baseURL!, { type: 'withdrawBatch', ref: { id: entry.batch.id, revision: entry.batch.revision } });
+});

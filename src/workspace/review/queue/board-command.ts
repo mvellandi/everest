@@ -150,12 +150,17 @@ export class QueueCommand extends Command.Service<QueueCommand>()('ReviewQueue',
         tone = batchTone(batch);
       } else if (action.type === 'shared') {
         const { request, reason, baseCommit } = action;
-        const [first] = request.submission.changes;
-        const note = `Add the shared change that this request needs: ${reason}` + (first.note ? ` Request: ${first.note}` : '');
+        const { changes } = request.submission;
+        const notes = [...new Set(changes.flatMap(change => change.note ? [change.note] : []))];
+        const note = `Add the shared change that this request needs: ${reason}` + (notes.length ? ` Request: ${notes.join(' ')}` : '');
         const { key: _key, replaces: _replaces, ...input } = request.submission;
+        // One note for every element of the request, as one group.
+        const elements = changes.filter((change, index) => changes.findIndex(other => other.element.selector === change.element.selector) === index);
+        const group = elements.length > 1 ? crypto.randomUUID() : null;
+        const updatedAt = new Date().toISOString();
         const submission = await withRetryKey({
           ...input, baseCommit, authorization: 'reviewer', scope: 'shared',
-          changes: [{ ...first, id: crypto.randomUUID(), updatedAt: new Date().toISOString(), style: null, text: null, note }],
+          changes: elements.map(change => ({ ...change, id: crypto.randomUUID(), updatedAt, style: null, text: null, note, group })),
         });
         await post({ type: 'submit', submission });
         await post({ type: 'dispatch' });

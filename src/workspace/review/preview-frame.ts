@@ -87,6 +87,8 @@ export const Selection = Schema.Struct({
 });
 const Request = Schema.Struct({
   selector: Schema.String, token: Schema.Int, scroll: Schema.Boolean,
+  /** The other elements of a multi-selection. The request finishes only when every element is on the page. */
+  more: Schema.Array(Schema.String),
   /** The component state to open before the element is selected. */
   action: Schema.NullOr(StateAction),
 });
@@ -122,7 +124,8 @@ export const viewConfig: typeof FrameConfig.Type = {
 export const FrameEvent = UiSchema.TaggedEnum({
   Navigated: { path: Schema.String },
   MissingChanged: { missing: Schema.Boolean },
-  Selected: { selection: Selection, requestToken: Schema.NullOr(Schema.Int) },
+  /** `more`: the other elements of a request. `add`: a Shift-click, which adds the element to the selection or removes it. */
+  Selected: { selection: Selection, more: Schema.Array(Selection), add: Schema.Boolean, requestToken: Schema.NullOr(Schema.Int) },
   SelectionMissing: { requestToken: Schema.Int },
   ActionMissing: { requestToken: Schema.Int, label: Schema.String },
   /** A click in a preview that links to the selection. `selection` is the matching element, or null when there is none. */
@@ -152,6 +155,9 @@ function upsertStyle(doc: Document, id: string, css: string) {
   }
   if (style.textContent !== css) style.textContent = css;
 }
+
+/** The element that a click selects: an icon as a whole, not one of its shapes. */
+const pickable = (node: Element) => node.closest('svg') ?? node;
 
 function clearMarks(doc: Document, attribute: string) {
   doc.querySelectorAll(`[${attribute}]`).forEach(node => node.removeAttribute(attribute));
@@ -394,10 +400,13 @@ function connect(frame: HTMLIFrameElement, initial: typeof FrameConfig.Type, emi
       if (action && onPath && startedRequest !== request.token && startStep(doc, action.step)) startedRequest = request.token;
       const ready = !action || (startedRequest === request.token && stepDone(doc, action.step));
       const node = onPath && ready ? doc.querySelector(request.selector) : null;
-      if (node) {
+      const more = request.more.map(selector => doc.querySelector(selector));
+      if (node && more.every(entry => entry !== null)) {
         finishedRequest = request.token;
         if (request.scroll) node.scrollIntoView({ block: 'center' });
-        emit(FrameEvent.Selected({ selection: selectionOf(node), requestToken: request.token }));
+        emit(FrameEvent.Selected({
+          selection: selectionOf(node), more: more.map(entry => selectionOf(entry!)), add: false, requestToken: request.token,
+        }));
       } else if (performance.now() < deadline) {
         timer = window.setTimeout(requestSelection, 100);
       } else {
@@ -531,7 +540,7 @@ function connect(frame: HTMLIFrameElement, initial: typeof FrameConfig.Type, emi
       layer.style.pointerEvents = 'none';
       const node = doc.elementFromPoint(event.clientX, event.clientY);
       layer.style.pointerEvents = '';
-      return node === doc.documentElement || node === doc.body ? null : node;
+      return !node || node === doc.documentElement || node === doc.body ? null : pickable(node);
     };
     const linkTarget = () => config.link ? matching(doc, config.link) : null;
     layer.addEventListener('pointermove', event => {
@@ -548,8 +557,17 @@ function connect(frame: HTMLIFrameElement, initial: typeof FrameConfig.Type, emi
         return;
       }
       const node = under(event);
-      if (node) emit(FrameEvent.Selected({ selection: selectionOf(node), requestToken: null }));
+      if (node) emit(FrameEvent.Selected({ selection: selectionOf(node), more: [], add: event.shiftKey, requestToken: null }));
     }, { signal });
+    // Compare ends picking after a selection. Shift-click in the preview of the selected element still adds an element.
+    doc.addEventListener('click', event => {
+      // The node is from the preview's window, so `instanceof Element` of the board's window does not apply.
+      const node = event.target as Node | null;
+      if (config.picking || !event.shiftKey || !config.selected || config.selectedAdditional || node?.nodeType !== Node.ELEMENT_NODE) return;
+      event.preventDefault();
+      event.stopPropagation();
+      emit(FrameEvent.Selected({ selection: selectionOf(pickable(node as Element)), more: [], add: true, requestToken: null }));
+    }, { capture: true, signal });
     const layerTitles = {
       pick: '', add: 'Click to add this variant to the selection', remove: 'Click to remove this variant from the selection',
       none: 'This variant has no matching element',
@@ -577,8 +595,8 @@ function connect(frame: HTMLIFrameElement, initial: typeof FrameConfig.Type, emi
       : !boardStyle(record.target);
     // The same hot update can render the page again, so the element can be missing for a moment: try for 2 s.
     const restyle = (tries: number) => {
-      if (!config.selected || pathOf(win) !== config.selectedPath) return;
-      const node = doc.querySelector(config.selected);
+      if (!config.element || pathOf(win) !== config.selectedPath) return;
+      const node = doc.querySelector(config.element);
       if (node) emit(FrameEvent.Restyled({ selection: selectionOf(node) }));
       else if (tries > 0) restyleTimer = window.setTimeout(() => restyle(tries - 1), 100);
     };

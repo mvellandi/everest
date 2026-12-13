@@ -53,19 +53,9 @@ function targetSection(c: Ctx, variantName: string) {
     h.div.class('row').children(
       variantChoice(c),
       // A keyed component offers its other instances. Another element offers the elements at its place in similar siblings.
-      (identity.reviewKey || selected.matchingCount > 1) && iconChoices(c, {
-        id: 'instances', label: 'Elements', value: scope.instances,
-        choices: [
-          { value: 'one', label: 'This element only', icon: Square },
-          { value: 'all', label: identity.reviewKey ? `Every ${identity.reviewId}` : 'Every similar element', icon: Boxes },
-        ],
-        choose: value => Message.ScopeChanged({ scope: { ...scope, instances: value === 'all' ? 'all' : 'one' } }),
-      }),
-      iconChoices(c, {
-        id: 'widths', label: 'Widths', value: scope.media,
-        choices: mediaOptions.map((option, index) => ({ value: option.value, label: option.label, icon: widthIcons[index] })),
-        choose: value => Message.ScopeChanged({ scope: { ...scope, media: value } }),
-      }),
+      (identity.reviewKey || selected.matchingCount > 1)
+        && instancesChoice(c, identity.reviewKey ? `Every ${identity.reviewId}` : 'Every similar element'),
+      widthsChoice(c),
       selected.states.length > 0 && iconChoices(c, {
         id: 'interaction', label: 'State', value: scope.interaction,
         choices: interactionsOf(selected).map(state => ({ value: state, label: interactionLabel(state), icon: stateIcons[state] })),
@@ -73,6 +63,27 @@ function targetSection(c: Ctx, variantName: string) {
       }),
     ),
   );
+}
+
+function instancesChoice(c: Ctx, every: string) {
+  const { scope } = c.model;
+  return iconChoices(c, {
+    id: 'instances', label: 'Elements', value: scope.instances,
+    choices: [
+      { value: 'one', label: 'This element only', icon: Square },
+      { value: 'all', label: every, icon: Boxes },
+    ],
+    choose: value => Message.ScopeChanged({ scope: { ...scope, instances: value === 'all' ? 'all' : 'one' } }),
+  });
+}
+
+function widthsChoice(c: Ctx) {
+  const { scope } = c.model;
+  return iconChoices(c, {
+    id: 'widths', label: 'Widths', value: scope.media,
+    choices: mediaOptions.map((option, index) => ({ value: option.value, label: option.label, icon: widthIcons[index] })),
+    choose: value => Message.ScopeChanged({ scope: { ...scope, media: value } }),
+  });
 }
 
 /** The component state that shows the element: a declared state, or a warning when none is declared. */
@@ -504,10 +515,9 @@ function summary(h: Ctx['h'], value: unknown) {
   return h.code.attr('title', text).children(text.length > 80 ? text.slice(0, 79) + '…' : text);
 }
 
-function detailsSection(c: Ctx) {
-  const { h, model, selected } = c;
-  const { routeId, viewport, source, state } = selected;
-  return h.section.class('group details').attr('aria-label', 'Note and details').children(
+function noteControls(c: Ctx) {
+  const { h, model } = c;
+  return [
     h.textarea.attrs({ rows: '2', 'aria-label': 'Note', placeholder: 'Note' }).value(model.note)
       .on('input', ({ value }) => Message.NoteEdited({ note: value })),
     h.div.class('row').children(
@@ -515,6 +525,14 @@ function detailsSection(c: Ctx) {
       h.button.attr('type', 'button').disabled(model.queueBusy || !model.queue).on('click', Message.RequestChange()).children('Request change'),
       h.button.attr('type', 'button').on('click', Message.ClearedSelection()).children('Clear selection'),
     ),
+  ];
+}
+
+function detailsSection(c: Ctx) {
+  const { h, selected } = c;
+  const { routeId, viewport, source, state } = selected;
+  return h.section.class('group details').attr('aria-label', 'Note and details').children(
+    ...noteControls(c),
     h.details(
       h.summary('CSS and runtime'),
       h.dl(
@@ -533,7 +551,35 @@ function detailsSection(c: Ctx) {
   );
 }
 
+/**
+ * A multi-selection (Shift-click): the elements, their scope, and one note for all of them. The property controls,
+ * the Text field, and the element path are for one element, so the group does not show them.
+ */
+function groupInspector(c: Ctx, variantName: string) {
+  const { h, model, selected } = c;
+  const { scope } = model;
+  const targets = [selected, ...model.added];
+  // Each target in the scope matches itself, or every instance or similar element. Equal selectors count once.
+  const reach = new Map(targets.map(target => [selectorFor(target.identity, scope.instances),
+    scope.instances === 'all' && (target.identity.reviewKey || target.identity.similar) ? target.matchingCount : 1]));
+  const affected = [...reach.values()].reduce((sum, count) => sum + count, 0);
+  const repeated = targets.some(target => target.identity.reviewKey || target.matchingCount > 1);
+  return h.section.class('inspector').attr('aria-label', 'Inspector').children(
+    h.section.class('group target').attr('aria-label', 'Target').children(
+      h.p.class('summary').children(
+        h.strong(`${targets.length} elements`),
+        h.span(` in ${variantName}${affected > targets.length ? ` · ${affected} affected` : ''}`),
+      ),
+      h.ul.class('picked').attr('aria-label', 'Selected elements')
+        .children(targets.map(target => h.li.key(selectorFor(target.identity, 'one')).children(target.identity.label))),
+      h.div.class('row').children(repeated && instancesChoice(c, 'Every similar element'), widthsChoice(c)),
+    ),
+    h.section.class('group details').attr('aria-label', 'Note').children(...noteControls(c)),
+  );
+}
+
 export function inspector(c: Ctx, variantName: string) {
+  if (c.model.added.length) return groupInspector(c, variantName);
   return c.h.section.class('inspector').attr('aria-label', 'Inspector').children(
     targetSection(c, variantName),
     layoutSection(c),

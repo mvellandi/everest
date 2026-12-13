@@ -54,7 +54,7 @@ export function mapView(h: Html.H<Message>, model: Board, base: string) {
           title: `${tile.variant}, ${tile.label} proposed at ${width} px`, width, height, scale: scaleOf(width), inert: false,
           src: frameUrl(new URL(proposal.path, base).href, group.entry, model.scenario, model.path),
           config: { ...closedConfig(model, tile), path: model.path, request: target && {
-            selector: selectorFor(target.identity, 'one'), token: model.requestToken, scroll: true, action: target.action,
+            selector: selectorFor(target.identity, 'one'), token: model.requestToken, scroll: true, action: target.action, more: [],
           } },
         },
         onEmit: () => undefined,

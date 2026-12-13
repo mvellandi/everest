@@ -59,6 +59,8 @@ const SelectionRequest = Schema.Struct({
   action: Schema.NullOr(StateAction),
   /** After the selection, every focused variant adds its matching element (All variants from the Map). */
   linkAll: Schema.Boolean,
+  /** The other elements of a multi-selection in the same variant (`Board.added`), selected together with `selector`. */
+  more: Schema.Array(Schema.String),
 });
 /** A selected element in one variant, with the declared state that shows it. */
 const Target = Schema.Struct({ ...Selection.fields, variant: Schema.String, action: Schema.NullOr(StateAction) });
@@ -71,6 +73,11 @@ export const Board = Schema.Struct({
   picking: Schema.Boolean,
   /** `action` is the declared state that matches the selection's context, or null. */
   selected: Schema.NullOr(Target),
+  /**
+   * The elements that Shift-click added in the selected element's variant. While there are any, the selection stays in
+   * that variant: `linked` is empty, and All variants is off.
+   */
+  added: Schema.Array(Target),
   /** The matching elements in other variants that the selection also includes. Each edit applies to them too. */
   linked: Schema.Array(Target),
   scope: Scope,
@@ -118,8 +125,11 @@ export const Board = Schema.Struct({
 export type Board = typeof Board.Type;
 export type Selected = NonNullable<Board['selected']>;
 
-/** The selected element and the linked elements in other variants. The inspector shows the first. */
-export const targetsOf = (model: Board): Selected[] => model.selected ? [model.selected, ...model.linked] : [];
+/** The selected element, the elements added to it in its variant, and the linked elements in other variants. The inspector shows the first. */
+export const targetsOf = (model: Board): Selected[] => model.selected ? [model.selected, ...model.added, ...model.linked] : [];
+
+/** The selector that identifies one selected element exactly. */
+const exact = (target: Pick<Selected, 'identity'>) => selectorFor(target.identity, 'one');
 
 export function activeGroups(model: Board) {
   return appFor(model.app).groups.filter(group => model.variants.includes(group.id));
@@ -148,7 +158,7 @@ export function focusFor(model: Board, groups = activeGroups(model)) {
 }
 
 export function clearSelection(model: Board): Board {
-  return { ...model, selected: null, linked: [], linkAll: false, unlinkable: [], note: '', status: '', request: null };
+  return { ...model, selected: null, added: [], linked: [], linkAll: false, unlinkable: [], note: '', status: '', request: null };
 }
 
 export function navigate(model: Board, path: string, lead: string | null): Board {
@@ -209,15 +219,36 @@ export function select(model: Board, variant: string, selection: typeof Selectio
   // Keep the chosen state only when authored rules style it on this element.
   const nextScope = selection.states.some(state => state.interaction === chosen.interaction) ? chosen : { ...chosen, interaction: 'base' as const };
   return {
-    ...model, selected, linked: [], linkAll: false, linkToken: model.linkToken + 1, unlinkable: [], scope: nextScope, picking: false, status: '', request: null,
+    ...model, selected, added: [], linked: [], linkAll: false, linkToken: model.linkToken + 1, unlinkable: [], scope: nextScope, picking: false, status: '', request: null,
     note: '',
+  };
+}
+
+/**
+ * Shift-click in the selected element's variant: adds the element to the selection, or removes it when it is selected.
+ * The selection then stays in this variant. Removing the first element makes the next one first. The group has no
+ * interaction state: the inspector shows only its note.
+ */
+export function togglePick(model: Board, selection: typeof Selection.Type): Board {
+  if (!model.selected) return model;
+  const variant = model.selected.variant;
+  const own = [model.selected, ...model.added];
+  const kept = own.filter(target => exact(target) !== exact(selection));
+  if (kept.length < own.length) {
+    if (!kept.length) return clearSelection(model);
+    const [selected, ...added] = kept;
+    return { ...model, selected, added };
+  }
+  return {
+    ...model, added: [...model.added, { ...selection, variant, action: actionFor(model.app, variant, selection.context) }],
+    linked: [], linkAll: false, linkToken: model.linkToken + 1, unlinkable: [], scope: { ...model.scope, interaction: 'base' }, status: '',
   };
 }
 
 /** Adds the variant's matching element to the selection, or removes the variant when it is already linked. */
 export function toggleLinked(model: Board, variant: string, selection: typeof Selection.Type | null): Board {
   const name = appFor(model.app).groups.find(group => group.id === variant)?.name ?? variant;
-  if (!model.selected || model.selected.variant === variant) return model;
+  if (!model.selected || model.selected.variant === variant || model.added.length) return model;
   if (model.linked.some(target => target.variant === variant)) {
     return { ...model, linked: model.linked.filter(target => target.variant !== variant), linkAll: false, status: '' };
   }
@@ -228,23 +259,22 @@ export function toggleLinked(model: Board, variant: string, selection: typeof Se
 /** Adds the variant's matching element to the selection, once. */
 /** The selected or linked element of the variant with values read again after its source styles changed. */
 export function restyled(model: Board, variant: string, selection: typeof Selection.Type): Board {
-  const same = (target: Selected) => target.variant === variant
-    && target.identity.anchor === selection.identity.anchor && target.identity.path === selection.identity.path;
+  const same = (target: Selected) => target.variant === variant && exact(target) === exact(selection);
   const update = (target: Selected): Selected => same(target) ? { ...target, ...selection } : target;
   if (!model.selected || !targetsOf(model).some(same)) return model;
-  return { ...model, selected: update(model.selected), linked: model.linked.map(update) };
+  return { ...model, selected: update(model.selected), added: model.added.map(update), linked: model.linked.map(update) };
 }
 
 /** The selected or linked element at `selector` with its size and parent layout measured again after a draft change. */
 export function measured(model: Board, variant: string, { selector, live, parent }: { selector: string; live: Selected['live']; parent: Selected['parent'] }): Board {
-  const same = (target: Selected) => target.variant === variant && selectorFor(target.identity, 'one') === selector;
+  const same = (target: Selected) => target.variant === variant && exact(target) === selector;
   if (!model.selected || !targetsOf(model).some(same)) return model;
   const update = (target: Selected): Selected => same(target) ? { ...target, live, parent } : target;
-  return { ...model, selected: update(model.selected), linked: model.linked.map(update) };
+  return { ...model, selected: update(model.selected), added: model.added.map(update), linked: model.linked.map(update) };
 }
 
 export function addLinked(model: Board, variant: string, selection: typeof Selection.Type): Board {
-  if (!model.selected || model.selected.variant === variant || model.linked.some(target => target.variant === variant)) return model;
+  if (!model.selected || model.added.length || model.selected.variant === variant || model.linked.some(target => target.variant === variant)) return model;
   return { ...model, linked: [...model.linked, { ...selection, variant, action: actionFor(model.app, variant, selection.context) }], status: '' };
 }
 
