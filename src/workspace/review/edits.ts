@@ -3,7 +3,7 @@
 import { appFor, type Board } from './board-state';
 import { textGroups, type Change } from './change-set';
 import { editBatchOf, unsubmitted } from './queue/board-command';
-import type { EditInput } from './queue/protocol';
+import { styleProblem, validateEdits, type EditInput } from './queue/protocol';
 
 /** The text groups with their plan and chosen handling. */
 export function plannedTexts(model: Board) {
@@ -43,8 +43,13 @@ export function editInput(model: Board): EditInput | string {
   if (losing.length) {
     return `${losing.length === 1 ? '1 edit' : `${losing.length} edits`} would not show after Save, because a stronger rule in the source wins: ${losing.map(change => change.element.label).join(', ')}. Remove ${losing.length === 1 ? 'it' : 'them'}, or describe the change in a note for an agent.`;
   }
+  // The queue's own checks (validateEdits), first with the element's name, so the reviewer can fix the value here.
+  for (const change of styles) {
+    const problem = styleProblem({ property: change.style!.property, value: change.style!.after, media: change.scope.media });
+    if (problem) return `${change.element.label}: ${problem} Change it in the inspector, or remove the edit.`;
+  }
   const variants = [...new Set([...styles.map(change => change.variant), ...texts.flatMap(group => group.variants)])].sort();
-  return {
+  const input: EditInput = {
     app: model.app,
     variants: variants as [string, ...string[]],
     styles: styles.map(change => ({
@@ -56,4 +61,10 @@ export function editInput(model: Board): EditInput | string {
       handling: group.chosen!.handling as 'own' | 'shared' | 'override',
     })),
   };
+  try {
+    validateEdits(input);
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
+  }
+  return input;
 }

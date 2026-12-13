@@ -151,8 +151,33 @@ export function decode<S extends Schema.Decoder<unknown>>(schema: S, input: unkn
   }
 }
 
+// One set of field checks for every write path: submit (validateSubmission), Save on the Edits row (validateEdits),
+// and Save text (validateTextEdit). The queue runs them before it makes a worktree, so a bad edit fails with a reason
+// instead of a blocked candidate.
+const variantId = /^[a-z][a-z0-9-]*$/;
+/** Text that would end a declaration or a rule, or open a comment, in the edits.css that Save writes. */
+const breaksCss = /[{};]|\/\*|\*\//;
+
+/** Why a style value cannot be saved or requested, or null. Save writes plain declarations, so no `!important`. */
+export function styleProblem(style: { property: string; value: string; media: string }) {
+  if (!editableProperties.includes(style.property)) return `The inspector does not edit ${style.property}.`;
+  if (!style.value.trim()) return `The value of ${style.property} is empty.`;
+  if (breaksCss.test(style.value) || /!\s*important/i.test(style.value)) return `The value of ${style.property} is not a single CSS value: ${style.value}`;
+  if (!mediaOptions.some(option => option.value === style.media)) return `Unknown width range ${style.media}.`;
+  return null;
+}
+
+/** Variant IDs as the manifests write them, each once. A variant ID becomes part of a path, so it is checked first. */
+export function checkVariants(variants: readonly string[]) {
+  const wrong = variants.find(variant => !variantId.test(variant));
+  if (wrong !== undefined) throw new QueueError(`Invalid variant ID ${wrong}.`);
+  if (new Set(variants).size !== variants.length) throw new QueueError('Each variant is named once.');
+}
+
 export function validateSubmission(submission: Submission) {
   const { app, variant, changes } = submission;
+  appDirectory(app);
+  checkVariants([variant]);
   if (new Set(changes.map(change => change.id)).size !== changes.length) throw new QueueError('Draft IDs must be unique.');
   if (new Set(changes.map(changeKind)).size !== 1) throw new QueueError('A request has one kind of change: text, style, or note.');
   if (submission.scope === 'shared' && changeKind(changes[0]) !== 'note') throw new QueueError('A shared change request is a note.');
@@ -163,9 +188,36 @@ export function validateSubmission(submission: Submission) {
         !mediaOptions.some(option => option.value === scope.media) || !element.anchor || !element.selector ||
         !element.source?.instancePath || !element.source.component || (!style && !text && !note?.trim()) ||
         (text && (!text.after.trim() || text.after === text.before)) ||
-        (style && (!editableProperties.includes(style.property) || !style.after.trim() || style.after === style.before))) {
+        (style && (styleProblem({ property: style.property, value: style.after, media: scope.media }) !== null || style.after === style.before))) {
       throw new QueueError('A change has an invalid target, scope, property or value.');
     }
+  }
+}
+
+/** Save text: a supported app, valid variants, and a real change. */
+export function validateTextEdit(edit: TextEdit) {
+  appDirectory(edit.app);
+  checkVariants(edit.variants);
+  if (!edit.after.trim() || edit.after === edit.before) throw new QueueError('The new text is empty or the same as the old one.');
+}
+
+/** Save on the Edits row: every style and text stays in the declared variants, and every style is one valid declaration. */
+export function validateEdits(input: EditInput) {
+  appDirectory(input.app);
+  checkVariants(input.variants);
+  if (!input.styles.length && !input.texts.length) throw new QueueError('No edits to save.');
+  if (new Set(input.styles.map(style => style.id)).size !== input.styles.length) throw new QueueError('Style edit IDs must be unique.');
+  for (const style of input.styles) {
+    if (!input.variants.includes(style.variant)) throw new QueueError(`A style edit names ${style.variant}, which this save does not include.`);
+    if (breaksCss.test(style.rule)) throw new QueueError(`The rule ${style.rule} is not a single selector.`);
+    const problem = styleProblem(style);
+    if (problem) throw new QueueError(problem);
+  }
+  for (const text of input.texts) {
+    validateTextEdit(text);
+    if (text.app !== input.app) throw new QueueError(`A text edit belongs to ${text.app}, not ${input.app}.`);
+    const outside = text.variants.find(variant => !input.variants.includes(variant));
+    if (outside !== undefined) throw new QueueError(`A text edit names ${outside}, which this save does not include.`);
   }
 }
 

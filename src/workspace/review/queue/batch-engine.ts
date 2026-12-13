@@ -6,7 +6,7 @@
 import { existsSync, readdirSync, rmSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import * as git from './git-candidates.ts';
-import { QueueError, appDirectory, type AgentWork, type BatchRecord, type EditInput, type TextEdit } from './protocol.ts';
+import { QueueError, appDirectory, checkVariants, validateEdits, validateTextEdit, type AgentWork, type BatchRecord, type EditInput, type TextEdit } from './protocol.ts';
 import { writeStyles } from './edit-source.ts';
 import type { openQueue } from './store.ts';
 import { scopeOf, type Scope } from './scopes.ts';
@@ -169,7 +169,7 @@ export function batchEngine(options: {
 
   /** Save on the Edits row. A failed, blocked, or stale edit batch of the app is replaced; a running one refuses. */
   async function saveEdits(input: EditInput) {
-    if (!input.styles.length && !input.texts.length) throw new QueueError('No edits to save.');
+    validateEdits(input);
     for (const batch of store().batches.list()) {
       if (batch.kind !== 'edit' || batch.input.app !== input.app) continue;
       if (['failed', 'blocked', 'stale'].includes(batch.status)) store().batches.withdraw(batch);
@@ -243,9 +243,14 @@ export function batchEngine(options: {
 
   return {
     /** Where a text is and the ways a Save can change it. Reads the checkout only. */
-    planText: (edit: Pick<TextEdit, 'app' | 'variants' | 'before'>) => planText(root, edit),
+    planText: (edit: Pick<TextEdit, 'app' | 'variants' | 'before'>) => {
+      appDirectory(edit.app);
+      checkVariants(edit.variants);
+      return planText(root, edit);
+    },
     /** Makes a text batch and its candidate. An edit that cannot apply is refused before a batch exists. */
     saveText: (edit: TextEdit) => serial(() => {
+      validateTextEdit(edit);
       const { scope: name } = textWrites(root, edit);
       return applyText(store().batches.create({ kind: 'text', scope: name, base: git.head(root), input: edit }));
     }),

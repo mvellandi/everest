@@ -311,6 +311,16 @@ test('Save on the Edits row writes edits.css and the texts, and commits at once 
   expect(read('src/club-web/variants/field-quest/mount.ts').match(/edits\.css/g)).toHaveLength(1);
 });
 
+test('a Save with a style outside its variants fails before the queue makes a batch or a worktree', async () => {
+  const head = run('rev-parse', 'HEAD');
+  await expect(engine.saveEdits({ app: 'Club Web', variants: ['field-quest'], texts: [], styles: [{ ...styleEdit('red'), variant: 'pocket-atlas' }] }))
+    .rejects.toThrow(/pocket-atlas, which this save does not include/);
+  await expect(engine.saveText({ ...edit, after: edit.before })).rejects.toThrow(/same as the old one/);
+  expect(store.batches.list()).toEqual([]);
+  expect(existsSync(join(dir, 'worktrees')) ? execFileSync('ls', [join(dir, 'worktrees')], { encoding: 'utf8' }) : '').toBe('');
+  expect(run('rev-parse', 'HEAD')).toBe(head);
+});
+
 test('a variant without a root class gets its data-variant prefix; a failed save is replaced by the next one', async () => {
   commit('src/club-web/variants/pocket-atlas/mount.ts', "import './pocket-atlas.css';\n");
   commit('src/club-web/variants/pocket-atlas/pocket-atlas.css', '[data-variant="pocket-atlas"] main { color: black; }\n');
