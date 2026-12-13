@@ -4,3 +4,8 @@
 [data-variant="pocket-atlas"] .book-cover-title {
   color: #237653;
 }
+[data-variant="pocket-atlas"] .tabs-list {
+  display: flex;
+  width: fit-content;
+  margin-inline: auto;
+}
