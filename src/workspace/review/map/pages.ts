@@ -1,16 +1,26 @@
 // Opens and closes a page of the Map on the board.
 import { clearSelection, type Board } from '../board-state';
 import type { Change } from '../change-set';
+import type { BatchRecord, QueueView } from '../queue/protocol';
 import { fitted, layouts, tileOf } from './map-state';
 
 /** The open page, while the board shows the Map. */
-export const openTile = (model: Board) => model.view === 'map' && !model.compare ? tileOf(model.width, model.map.open) : null;
+export const openTile = (model: Board) => model.view === 'map' ? tileOf(model.width, model.map.open) : null;
+
+export const showingMap = (model: Board) => model.view === 'map' && (!model.compare || !!model.map.open);
+
+export function proposalForPage(model: Board, queue: QueueView, batch: BatchRecord) {
+  const open = openTile(model);
+  if (!open?.id || batch.kind !== 'agent' || batch.status !== 'candidate' || batch.input.app !== open.app) return false;
+  return batch.input.requests.some(ref => queue.requests.find(request => request.id === ref.id && request.revision === ref.revision)
+    ?.submission.changes.some(change => change.variant === open.id && change.path === model.path && (change.scenario ?? '') === model.scenario));
+}
 
 export function closePage(model: Board): Board {
   const { map } = model;
   if (!map.open) return model;
   return {
-    ...clearSelection(model),
+    ...clearSelection(model), compare: null,
     map: {
       ...map, open: null, play: false, used: false, camera: map.returnTo ?? map.camera, returnTo: null,
       reloads: map.used ? { ...map.reloads, [map.open]: (map.reloads[map.open] ?? 0) + 1 } : map.reloads,

@@ -2,7 +2,8 @@
 import { Mount } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import { Message } from '../board-message';
-import { appFor, type Board } from '../board-state';
+import { appFor, frameUrl, type Board } from '../board-state';
+import { selectorFor } from '../selection';
 import { changesCss, textDrafts } from '../change-set';
 import { variantConfig } from '../compare-view';
 import { PreviewFrame, viewConfig } from '../preview-frame';
@@ -32,6 +33,9 @@ export function mapView(h: Html.H<Message>, model: Board, base: string) {
   const tileView = (tile: Tile) => {
     const { id } = tile;
     const active = tile.key === open?.key;
+    const proposal = active && model.compare?.path ? model.compare : null;
+    const group = proposal && appFor(tile.app).groups.find(group => group.id === id);
+    const target = model.selected;
     return h.div.key(tile.key).class('tile').attrs({
       'data-open': active ? '' : undefined, 'data-current': tile.key === map.current ? '' : undefined,
     }).style({ ...place(tile), width: `${tile.width}px`, height: `${tile.height}px` }).children(
@@ -39,10 +43,21 @@ export function mapView(h: Html.H<Message>, model: Board, base: string) {
       h.div.key('page').class('tile-page').children(PreviewFrame(h, {
         key: `${tile.key}:${width}:${map.reloads[tile.key] ?? 0}`,
         props: {
-          title: `${tile.variant}, ${tile.label} at ${width} px`, src: new URL(tile.href, base).href, width, height, scale: scaleOf(width), inert: !active,
+          title: `${tile.variant}, ${tile.label} at ${width} px`, src: new URL(tile.href, base).href, width, height, scale: scaleOf(width), inert: !active || !!proposal,
           config: !active ? closedConfig(model, tile) : id === null ? viewConfig : variantConfig(model, id, { path: model.path, focused: true, picking: !map.play }),
         },
         onEmit: event => active && id !== null ? Message.Frame({ tile: tile.key, variant: id, event }) : undefined,
+      })),
+      proposal?.path && group && h.div.key('proposal').class('tile-page proposal').children(PreviewFrame(h, {
+        key: `${tile.key}:${width}:${proposal.candidate}`,
+        props: {
+          title: `${tile.variant}, ${tile.label} proposed at ${width} px`, width, height, scale: scaleOf(width), inert: false,
+          src: frameUrl(new URL(proposal.path, base).href, group.entry, model.scenario, model.path),
+          config: { ...closedConfig(model, tile), path: model.path, request: target && {
+            selector: selectorFor(target.identity, 'one'), token: model.requestToken, scroll: true, action: target.action,
+          } },
+        },
+        onEmit: () => undefined,
       })),
       !active && h.button.key('open').ref(tileButton.at(tile.key)).attrs({ type: 'button', 'aria-label': `${tile.app}, ${tile.variant}: ${tile.label}` })
         .on('focus', Message.TileFocused({ key: tile.key })).on('click', Message.TileOpened({ key: tile.key })),

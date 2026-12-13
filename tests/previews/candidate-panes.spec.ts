@@ -195,7 +195,7 @@ test('A note goes to an agent: one button shows its state, Watch shows its workt
   }
 });
 
-test('On the Map, Save reaches the tile, and an agent result waits while a page is open', async ({ page }) => {
+test('On the Map, Save reaches the tile and an agent result previews in place before acceptance', async ({ page }) => {
   await page.goto(`${repository.url}/review/`);
   await waitForSettled(page);
   const name = 'Club Web, Field Quest: Home';
@@ -244,12 +244,36 @@ test('On the Map, Save reaches the tile, and an agent result waits while a page 
   await expect(page.getByRole('group', { name, exact: true })).toBeVisible();
   await expect(page.getByRole('group', { name: 'Compare', exact: true })).toHaveCount(0);
 
-  // The reviewer opens the result, and Map returns to the tiles.
+  const proposed = page.frameLocator('iframe[title="Field Quest, Home proposed at 390 px"]').getByRole('heading', { level: 1 });
+  await expect(proposed).toHaveCSS('font-style', 'italic', { timeout: 60_000 });
+  await expect(heading).not.toHaveCSS('font-style', 'italic');
+  await expect(page.getByRole('region', { name: 'Inspector' })).toHaveCount(0);
+  await expect(page.getByText('Agent proposal', { exact: false })).toBeVisible();
+  await expect(page.locator('.tile iframe[src*="/__candidate/"]')).toHaveCount(1);
+  expect(repository.git('status', '--porcelain')).toBe('');
+
+  await page.getByRole('button', { name: 'Show original' }).click();
+  await waitForSettled(page);
+  await expect(proposed).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Inspector' })).toBeVisible();
   await row.locator('summary').first().click();
+  await row.getByRole('button', { name: 'Show proposal' }).click();
+  await waitForSettled(page);
+  await expect(proposed).toHaveCSS('font-style', 'italic', { timeout: 60_000 });
   await row.getByRole('button', { name: 'Compare' }).click();
   await expect(page.getByRole('group', { name: 'Compare', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Map', exact: true }).click();
   await expect(tile).toBeVisible();
-  await row.getByRole('button', { name: 'Withdraw' }).click();
+  await tile.click();
+  await waitForSettled(page);
+  if (!await row.locator('details').first().evaluate(details => details.hasAttribute('open'))) await row.locator('summary').first().click();
+  await row.getByRole('button', { name: 'Show proposal' }).click();
+  await waitForSettled(page);
+  await expect(proposed).toHaveCSS('font-style', 'italic', { timeout: 60_000 });
+  await row.getByRole('button', { name: 'Accept and commit' }).click();
+  await expect(row.getByRole('button', { name: 'Committed' })).toBeVisible({ timeout: 60_000 });
+  await waitForSettled(page);
+  await expect(page.locator('.tile .proposal')).toHaveCount(0);
+  await expect(heading).toHaveCSS('font-style', 'italic', { timeout: 15_000 });
   await expect(row).toHaveCount(0);
 });

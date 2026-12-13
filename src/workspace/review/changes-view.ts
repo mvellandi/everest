@@ -12,6 +12,7 @@ import { appFor, type Board } from './board-state';
 import { Message } from './board-message';
 import { interactionLabel, mediaLabel, type Change } from './change-set';
 import { editsOf } from './edits';
+import { proposalForPage } from './map/pages';
 import { batchOfRequest, closedBatchStatuses, unsubmitted } from './queue/board-command';
 import { changeKind, type BatchRecord, type RequestRecord, type TextOption } from './queue/protocol';
 
@@ -204,13 +205,15 @@ function agentRow(h: Html.H<Message>, model: Board, row: AgentRow) {
 
   const live = status === 'claimed';
   const comparable = live || (batch?.candidate != null && (status === 'candidate' || problem));
-  const compared = model.compare?.ref.id === batch?.id && model.compare?.ref.revision === batch?.revision;
+  const compared = !model.map.open && model.compare?.ref.id === batch?.id && model.compare?.ref.revision === batch?.revision;
   return h.div.key(row.key).class('row').attrs({ role: 'group', 'aria-label': row.label, 'data-state': state }).children(
     h.details.children(
       h.summary(row.label, ' ', h.span.class('status').children('· ' + (committing && !done ? 'committing' : status ? batchLabels[status] : row.proposal ? 'proposed' : 'not sent'))),
       row.text ? textGroupView(h, model, row.text, true) : changeList(h, row.changes),
       row.reason && h.p.class('reason').children(row.reason),
       batch && (comparable || problem) && h.div.class('actions').children(
+        ref && !model.compare && model.queue && proposalForPage(model, model.queue, batch)
+          && Button(h, { onPress: Message.PreviewBatch({ ref }) }).children('Show proposal'),
         comparable && ref && Button(h, {
           onPress: compared ? Message.CompareClosed()
             : Message.CompareBatch({ ref, candidate: live ? null : batch.candidate, variant: batch.input.variants[0] }),

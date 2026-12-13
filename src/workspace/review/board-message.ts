@@ -85,6 +85,7 @@ export const Message = UiSchema.TaggedEnum({
   BatchAction: { action: Schema.Literals(['verify', 'reject', 'withdraw', 'resubmit']), ref: Reference, candidate: Schema.NullOr(Schema.String) },
   /** Shows the batch's candidate next to the accepted base. A null candidate shows the agent's worktree while it works. */
   CompareBatch: { ref: Reference, candidate: Schema.NullOr(Schema.String), variant: Schema.String },
+  PreviewBatch: { ref: Reference },
   CompareOpened: { ref: Reference, candidate: Schema.NullOr(Schema.String), path: Schema.String },
   CompareFailed: { ref: Reference, error: Schema.String },
   /** An event of a compare pane. The board follows its navigation only. */

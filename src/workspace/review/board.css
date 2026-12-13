@@ -88,6 +88,7 @@ label { display: inline-flex; gap: .35rem; align-items: center; }
 .row-title { height: 64px; font: 600 clamp(20px, calc(14px / var(--zoom, 1)), 48px)/64px Inter, system-ui, sans-serif; }
 .tile { border-radius: 8px; background: #fff; box-shadow: 0 0 0 1px var(--line), 0 4px 16px #2a224022; }
 .tile-page { width: 100%; height: 100%; border-radius: inherit; overflow: clip; }
+.tile-page.proposal { position: absolute; inset: 0; background: white; }
 .tile-page iframe { display: block; border: 0; transform-origin: top left; }
 .tile > button { position: absolute; inset: 0; padding: 0; border: 0; border-radius: inherit; background: none; cursor: pointer; }
 .tile:hover { box-shadow: 0 0 0 calc(2px / var(--zoom, 1)) #5f5379; }

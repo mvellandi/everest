@@ -72,6 +72,27 @@ test('the launcher opens a map with a live page for every named preview', async 
   await expect(page.locator('.tile iframe')).toHaveCount(names.length);
 });
 
+test('changing Map widths keeps the exact selection, scope and unfinished note', async ({ page }) => {
+  await openMap(page);
+  await open(page, berlin);
+  await selectMina(page, berlin);
+  await page.getByRole('navigation', { name: 'Element path' }).getByRole('button', { name: 'member-card (mina-rao)' }).click();
+  const scope = page.getByRole('group', { name: 'Widths', exact: true });
+  await scope.getByRole('button').last().click();
+  const note = page.getByRole('textbox', { name: 'Note' });
+  await note.fill('Keep this unfinished.');
+  for (const [device, width] of [['Tablet', 768], ['Desktop', 1280], ['Phone', 390]] as const) {
+    await page.getByRole('button', { name: `${device} (${width} px)` }).click();
+    await waitForSettled(page);
+    const card = frame(page, 'Field Quest, Members in Berlin', width).locator(mina).first();
+    await expect(card).toHaveAttribute('data-review-selected', '');
+    await expect(note).toHaveValue('Keep this unfinished.');
+    await expect(scope.getByRole('button').last()).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('.changes .row')).toHaveCount(0);
+    await expect(page.locator('.inspector')).toContainText(`${width} ×`);
+  }
+});
+
 test('a page opens in place without a reload, and an edit stays visible after it closes', async ({ page }) => {
   await openMap(page);
   const before = await zoom(page).innerText();
