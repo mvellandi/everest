@@ -1,5 +1,6 @@
 import { Schema } from 'effect';
 import { Change, Theme, mediaOptions } from '../change-set.ts';
+import { appNamed } from '../../apps.ts';
 import { editableProperties } from '../properties.ts';
 
 export const queuePath = '/__review_queue';
@@ -43,8 +44,15 @@ export const RequestKind = Schema.Literals(['text', 'style', 'note']);
 export type RequestKind = typeof RequestKind.Type;
 export const changeKind = (change: Pick<Draft, 'style' | 'note'>): RequestKind =>
   change.note?.trim() ? 'note' : change.style ? 'style' : 'text';
-/** The app directory under src/ for an app name, for example "Club Web" → "club-web". */
-export const appDirectory = (app: string) => app.toLowerCase().replace(/\s+/g, '-');
+/**
+ * The app's folder under src/ for an app name, from the app registry (src/workspace/apps.ts): "Club Web" → "club-web",
+ * "Twitter profile" → "twitter". Only an app with review support has one for the queue.
+ */
+export function appDirectory(app: string) {
+  const record = appNamed(app);
+  if (!record || record.support !== 'review') throw new QueueError(`The review queue does not support the app ${app}.`, 409);
+  return record.source.slice('src/'.length);
+}
 /**
  * The job of a request: its kind and write scope. Style and note change the variant. A text that reaches an agent
  * has no exact edit (text-source.ts), so it may also change shared files.

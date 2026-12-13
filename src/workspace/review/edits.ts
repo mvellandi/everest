@@ -1,6 +1,6 @@
 // The Edits row: the reviewer's style and text drafts of the app, saved as one bundle without a Compare. A text that
 // no exact edit can change (handling `request`) goes to an agent as its own row instead.
-import type { Board } from './board-state';
+import { appFor, type Board } from './board-state';
 import { textGroups, type Change } from './change-set';
 import { editBatchOf, unsubmitted } from './queue/board-command';
 import type { EditInput } from './queue/protocol';
@@ -34,6 +34,10 @@ export function editInput(model: Board): EditInput | string {
   if (!styles.length && !texts.length) return 'No edits to save.';
   const unknown = styles.find(change => !change.element.rule);
   if (unknown) return `Select ${unknown.element.label} again: this edit is from an older board and has no selector.`;
+  // A variant without its own folder keeps its design in shared files (manifest `source`, npm run review:contract).
+  const groups = appFor(model.app).groups;
+  const shared = styles.find(change => !groups.find(group => group.id === change.variant)?.source);
+  if (shared) return `${shared.variantName} has no folder of its own, so Save cannot write its styles. Remove its style edits, or describe the change in a note for an agent.`;
   const variants = [...new Set([...styles.map(change => change.variant), ...texts.flatMap(group => group.variants)])].sort();
   return {
     app: model.app,

@@ -1,4 +1,5 @@
 import { Schema } from 'effect';
+import type { AppId } from './apps';
 
 /**
  * One step that puts a component in a state, written with accessible roles and names, as a user and a
@@ -33,9 +34,17 @@ export interface PreviewGroup {
   links: { label: string; href: string }[];
   /** The component states that the review board can record and open again. */
   actions?: readonly StateAction[];
+  /**
+   * The variant's own folder (`variantFolder` in apps.ts). Save writes its styles there, and an agent's variant scope
+   * is this folder. Absent: the variant's design is in shared files, so Save cannot write its styles, and its notes
+   * need the shared scope. `npm run review:contract` checks it.
+   */
+  source?: string;
 }
 
 export interface ExperienceManifest {
+  /** The app's ID in the app registry (apps.ts). */
+  id: AppId;
   name: string;
   href: string;
   previews: PreviewGroup[];

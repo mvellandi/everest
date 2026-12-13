@@ -1,9 +1,11 @@
+import { emailApp } from '../workspace/apps';
 import type { ExperienceManifest } from '../workspace/manifest';
 
-const href = './email/';
+const href = '.' + emailApp.path;
 
 export const emailManifest: ExperienceManifest = {
-  name: 'Email',
+  id: emailApp.id,
+  name: emailApp.name,
   href,
   previews: [{ name: 'Chapter announcement', links: [{ label: 'Frame the problem', href }] }],
 };

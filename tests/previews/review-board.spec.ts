@@ -361,6 +361,11 @@ test('the Twitter profile variants can be compared and inspected', async ({ page
   await frame(page, 'Profile').getByRole('heading', { name: 'Big Tech Club', exact: true }).click({ force: true });
   await page.getByLabel('Text color', { exact: true }).fill('#c80000');
   await expect.poll(() => style(frame(page, 'Profile'), 'h1, h2', 'color')).toBe('rgb(200, 0, 0)');
+
+  // The default design is in shared files (no variant folder, npm run review:contract): Save says so and writes nothing.
+  await waitForSettled(page);
+  await page.getByRole('region', { name: 'Changes', exact: true }).getByRole('button', { name: 'Save edits' }).click();
+  await expect(status(page)).toHaveText('Profile has no folder of its own, so Save cannot write its styles. Remove its style edits, or describe the change in a note for an agent.');
 });
 
 for (const width of [390, 1280]) {

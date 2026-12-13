@@ -1,9 +1,11 @@
+import { Schema } from 'effect';
 import { describe, expect, it } from 'vitest';
+import { AppId } from '../../src/workspace/apps';
 import { fit, layoutOf, neighbor, reveal, zoomAt } from '../../src/workspace/review/map/layout';
 
 const experiences = [
   {
-    name: 'Site', href: './site/', previews: [
+    id: Schema.decodeUnknownSync(AppId)('site'), name: 'Site', href: './site/', previews: [
       { name: 'One', id: 'one', entry: './site/', links: [
         { label: 'Home', href: './site/' },
         { label: 'Berlin', href: './site/?variant=one&scenario=long#/members?place=Berlin&specialty=Retrieval' },
@@ -11,7 +13,7 @@ const experiences = [
       { name: 'Two', id: 'two', entry: './site/?variant=two', links: [{ label: 'Home', href: './site/?variant=two' }] },
     ],
   },
-  { name: 'Email', href: './email/', previews: [{ name: 'News', links: [{ label: 'Issue 1', href: './email/' }] }] },
+  { id: Schema.decodeUnknownSync(AppId)('email'), name: 'Email', href: './email/', previews: [{ name: 'News', links: [{ label: 'Issue 1', href: './email/' }] }] },
 ];
 const { frames, tiles, bounds } = layoutOf(experiences, { width: 390, height: 844 }, 1);
 const [home, berlin, two, email] = tiles;

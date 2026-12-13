@@ -64,6 +64,16 @@ The board's own copy of each change (its local draft) also records `element.stat
 
 **CSS and runtime** in the inspector shows the log entry number, the Model, and the props of the selected element's instance.
 
+## Add an app or a variant to the board
+
+The board, Save, and agents read one contract. `npm run review:contract` prints what each app and variant supports (view, inspect, save, agent scope) and checks the declarations against the files. `-- --json` prints the same catalog for agents; `-- --schema` prints its JSON Schema. Run it after each step below. It exits with an error when a declaration would make a board operation fail.
+
+1. Register the app in `src/workspace/apps.ts`: a stable ID, the name, the page path (for example `/club-web/`), the source folder, and `support`. `view` shows previews only. `review` lets the board inspect, edit, save, and send notes. The development server adds the source commit to the page of each `review` app, which the queue needs for each request.
+2. Write the app's manifest (`src/<app>/manifest.dev.ts`) with the record's `id`, `name`, and `href`, and add it to `src/workspace/experiences.dev.ts`. For a `review` app, give each variant group an `id` and an `entry`, a `routeAt` that maps a path to the variant's route ID, the `actions` that open component states (`StateAction`), and `source`: the variant's own folder, `<app source>/variants/<variant ID>` (`variantFolder`). Leave `source` out when the variant's design is in shared files, such as the default Twitter profile: Save then cannot write its styles, and its notes need the shared scope.
+3. In the variant folder, a module imports the variant's own stylesheet (`import './<name>.css';`). Save adds `import './edits.css';` after it, so a saved edit wins over a variant rule of the same specificity.
+4. In the pages, mark the main element with `data-route-id`, reviewable components with `data-review-id`, and repeated instances with `data-review-key` (a stable data key). Mark a page for a missing record with `data-review-id="not-found"`.
+5. Add named previews to the manifest links, and journey tests under `tests/previews/`.
+
 ## Known limits
 
 - The map shows named previews only. Use Play or Compare for another route.

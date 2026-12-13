@@ -4,6 +4,7 @@ import { mkdirSync, readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import type { Plugin } from 'vite';
+import { apps } from '../../apps.ts';
 import type { ExperienceManifest } from '../../manifest';
 import { QueueError, queueChangedEvent, reviewCommitMeta } from './protocol.ts';
 import { loopbackHosts, queueService } from './service.ts';
@@ -12,6 +13,9 @@ import { batchEngine } from './batch-engine.ts';
 import { textWrites } from './text-source.ts';
 import { candidatePreview } from './candidate-preview.ts';
 import { integrationChecks } from './integration-checks.ts';
+
+// The pages that get the source commit: the board and each app with review support (apps.ts).
+const commitPages = new Set(['/review/', ...apps.filter(app => app.support === 'review').map(app => app.path)]);
 
 function previewUrl(raw: string) {
   const url = new URL(raw, 'http://localhost');
@@ -141,7 +145,7 @@ export function reviewQueuePlugin(root: string): Plugin {
       db = undefined;
     },
     transformIndexHtml(_html, context) {
-      if (!context.server || !(/^\/(review|club-web|twitter)\/(?:index\.html)?$/).test(context.path)) return;
+      if (!context.server || !commitPages.has(context.path.replace(/index\.html$/, ''))) return;
       return [{ tag: 'meta', attrs: { name: reviewCommitMeta, content: commit() }, injectTo: 'head' }];
     },
   };
