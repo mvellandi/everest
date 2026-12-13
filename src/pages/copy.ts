@@ -26,6 +26,18 @@ export const defaultCopy = {
   liveArchiveEyebrow: 'Past field notes',
   liveArchiveTitle: 'Session archive',
   livePlayRecording: 'Play recording',
+  missionEyebrow: 'An independent public club',
+  missionTitle: 'Learn in the open. Help others find their way.',
+  missionIntro: 'Big Tech Club makes AI engineering education available to anyone and gives practitioners a place to find each other and share what they learn.',
+  missionBookTitle: 'Keep the book public',
+  missionBookText: 'The book is free to read online. The proposed $20 print edition sends all proceeds after expenses to a digital literacy charity.',
+  missionBookAction: 'Read the book',
+  missionMembersTitle: 'Make people easy to find',
+  missionMembersText: 'Browse by location, specialty, and interest. Each member chooses what to share and where to send a reader next.',
+  missionMembersAction: 'Find members',
+  missionAirtimeTitle: 'Give good ideas airtime',
+  missionAirtimeText: 'Pitch a timed walkthrough, join a short interview, or bring a perspective to a topic the show is already covering.',
+  missionAirtimeAction: 'Contribute to a session',
 };
 
 export type CopyKey = keyof typeof defaultCopy;

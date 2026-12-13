@@ -65,7 +65,7 @@ export const ClubWeb = Html.component({
         case 'member': return Member(h, { key: path, props: { route }, fallback });
         case 'live': return Live(h, { props: { copy }, fallback });
         case 'contribute': return Contribute(h, { props: { format: route.search.format ?? 'segment' }, fallback });
-        case 'mission': return Mission(h, { fallback });
+        case 'mission': return Mission(h, { props: { copy }, fallback });
         case 'notFound': return emptyState(h, 'not-found', 'This trail does not exist', 'Open the book or browse the member directory to continue.', [
           buttonLink(h, '/').children('Go to the homepage'),
         ]);
