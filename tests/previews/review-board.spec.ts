@@ -558,8 +558,9 @@ test('Base and Hover drafts of one property stay separate edits and reopen in th
   });
   await still();
   await button.hover();
-  // The style applies after the next frame, which can be late when other tests use the machine.
-  await expect.poll(background).not.toBe('rgba(0, 0, 0, 0)');
+  // The style applies after the next frame, which can be late when other tests use the machine. A value with an
+  // alpha below 1 is a frame of the hover fade: wait for the opaque end value.
+  await expect.poll(background).toMatch(/^rgb\(/);
   const hovered = await background();
   await page.mouse.move(0, 0);
   await expect.poll(background).toBe('rgba(0, 0, 0, 0)');

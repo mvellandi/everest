@@ -49,5 +49,10 @@
     "effect": "4.2.0",
     "lucide": "1.84.0",
     "tailwindcss": "^4.3.5"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true,
+    "fsevents@2.3.3": true,
+    "protobufjs@7.6.6": true
   }
 }
