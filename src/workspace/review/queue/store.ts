@@ -4,6 +4,7 @@ import {
   QueueError, decode, Submission, validateSubmission,
   type AgentInput, type BatchEvent, type EditInput, type BatchRecord, type BatchStatus, type RequestRecord, type Reference, type TextEdit,
 } from './protocol.ts';
+import { appIdOf } from '../../apps.ts';
 
 const schema = `
 PRAGMA busy_timeout = 5000;
@@ -52,8 +53,29 @@ function batchEvent(row: EventRow): BatchEvent {
   };
 }
 
+/**
+ * Rows from before 2026-12-13 store the app's name as `app`. Reading gives the app ID (`appIdOf`). The stored rows stay
+ * as they are, so revisions, submission keys, and the event ledger keep their original values.
+ */
+function withAppId<T extends { app: string }>(value: T): T {
+  return { ...value, app: appIdOf(value.app) };
+}
+function batchInput(input: BatchRecord['input']): BatchRecord['input'] {
+  const migrated = withAppId(input);
+  return 'texts' in migrated ? { ...migrated, texts: migrated.texts.map(withAppId) } : migrated;
+}
+
+/** A stored request as the queue would store it now, or null if it no longer decodes. */
+function storedSnapshot(json: string) {
+  try {
+    return JSON.stringify(decode(Submission, JSON.parse(json)));
+  } catch {
+    return null;
+  }
+}
+
 function batchRecord(row: BatchRow): BatchRecord {
-  return { ...batchEvent(row), kind: row.kind, scope: row.scope, base: row.base, input: JSON.parse(row.input) } as BatchRecord;
+  return { ...batchEvent(row), kind: row.kind, scope: row.scope, base: row.base, input: batchInput(JSON.parse(row.input)) } as BatchRecord;
 }
 
 /** Statuses after which a batch takes no more work. */
@@ -71,7 +93,8 @@ type Row = { id: string; revision: number; submission: string; status: string };
 function record(row: Row): RequestRecord {
   // A status from before agent batches (claimed, applied, verified, …) reads as closed.
   const status = (requestStatuses as readonly string[]).includes(row.status) ? row.status as RequestRecord['status'] : 'closed';
-  return { id: row.id, revision: row.revision, submission: JSON.parse(row.submission), status };
+  const submission = withAppId(JSON.parse(row.submission) as Submission);
+  return { id: row.id, revision: row.revision, submission: { ...submission, changes: submission.changes.map(withAppId) }, status };
 }
 
 export function openQueue(path: string, clock = Date.now, leaseMs = 30 * 60_000) {
@@ -274,7 +297,8 @@ export function openQueue(path: string, clock = Date.now, leaseMs = 30 * 60_000)
       return transaction(now => {
         const existing = byKey.get(submission.key) as Row | undefined;
         if (existing) {
-          if (existing.submission !== json) throw new QueueError('Submission key already belongs to a different snapshot.', 409);
+          // Compare with the stored snapshot decoded now, so that a retry from before the app ID change still matches.
+          if (existing.submission !== json && storedSnapshot(existing.submission) !== json) throw new QueueError('Submission key already belongs to a different snapshot.', 409);
           return record(existing);
         }
         accept(submission);

@@ -59,7 +59,7 @@ export function mapView(h: Html.H<Message>, model: Board, base: string) {
         },
         onEmit: () => undefined,
       })),
-      !active && h.button.key('open').ref(tileButton.at(tile.key)).attrs({ type: 'button', 'aria-label': `${tile.app}, ${tile.variant}: ${tile.label}` })
+      !active && h.button.key('open').ref(tileButton.at(tile.key)).attrs({ type: 'button', 'aria-label': `${tile.appName}, ${tile.variant}: ${tile.label}` })
         .on('focus', Message.TileFocused({ key: tile.key })).on('click', Message.TileOpened({ key: tile.key })),
       h.span.key('label').class('tile-label').children(tile.label),
     );
@@ -72,7 +72,7 @@ export function mapView(h: Html.H<Message>, model: Board, base: string) {
           .style({ ...place(frame), width: `${frame.width}px`, height: `${frame.height}px` })),
         frames.flatMap(frame => [
           h.h2.key(`${frame.name}:title`).class('frame-title').style({ ...place({ x: frame.x + 48, y: 24 }), width: `${frame.width - 96}px` }).children(
-            h.button.attrs({ type: 'button', title: `Zoom to ${frame.name}` }).on('click', Message.FrameChosen({ name: frame.name })).children(frame.name),
+            h.button.attrs({ type: 'button', title: `Zoom to ${frame.name}` }).on('click', Message.FrameChosen({ app: frame.id })).children(frame.name),
           ),
           ...frame.rows.flatMap(row => [
             h.h3.key(`${frame.name}:${row.name}`).class('row-title').style({ ...place(row), width: `${frame.width - 96}px` }).children(row.name),

@@ -12,12 +12,13 @@ export const Width = Schema.Literals([390, 768, 1280]);
 const widths = Width.literals;
 type FrameGroup = PreviewGroup & { id: string; entry: string };
 export const apps = experiences
-  .map(app => ({ name: app.name, groups: app.previews.filter((group): group is FrameGroup => Boolean(group.id && group.entry)) }))
+  .map(app => ({ id: app.id, name: app.name, groups: app.previews.filter((group): group is FrameGroup => Boolean(group.id && group.entry)) }))
   .filter(app => app.groups.length);
 
 export const defaultScope: Scope = { instances: 'one', media: '', interaction: 'base' };
 export const initialGroupIds = (app: typeof apps[number]) => app.groups.slice(0, 2).map(group => group.id);
-export const appFor = (name: string | null) => apps.find(app => app.name === name) ?? apps[0];
+/** The app for an app ID. A board URL from before 2026-12-13 names the app (`?app=Club Web`); that works too. */
+export const appFor = (app: string | null) => apps.find(entry => entry.id === app || entry.name === app) ?? apps[0];
 /** With `variants`, the URL opens Compare. Without it, the Map. */
 export function readBoard(url: URL) {
   const query = url.searchParams;
@@ -30,7 +31,7 @@ export function readBoard(url: URL) {
     view: query.has('variants') ? 'compare' as const : 'map' as const,
     preview: query.get('preview'),
     camera: Schema.is(CameraSchema)(camera) && camera.zoom > 0 ? camera : null,
-    app: app.name,
+    app: app.id,
     variants: ids?.length ? ids : initialGroupIds(app),
     width: widths.find(value => value === width) ?? 390 as const,
     path: query.get('path') || '/',

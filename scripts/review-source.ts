@@ -10,7 +10,7 @@ import { createServer as createNetServer } from 'node:net';
 import path from 'node:path';
 import { chromium } from '@playwright/test';
 import { createServer } from 'vite';
-import { apps, appNamed } from '../src/workspace/apps.ts';
+import { apps, appById, appIdOf } from '../src/workspace/apps.ts';
 import { attribute, declaredNames, lineOf, referencedVariables, type Attribution, type CdpMatched, type Declaration } from '../src/workspace/review/attribution/cascade.ts';
 
 const help = `Usage: npm run review:source -- [--change <file>] [options]
@@ -54,7 +54,7 @@ if (one('change')) {
   if (!change) fail('The submission has no change at that index.');
 }
 
-const app = one('app') ? apps.find(item => item.id === one('app')) : change.app ? appNamed(change.app) : apps.find(item => item.id === 'club-web');
+const app = one('app') ? apps.find(item => item.id === one('app')) : change.app ? appById(appIdOf(change.app)) : apps.find(item => item.id === 'club-web');
 if (!app) fail(`No app ${one('app') ?? change.app}.`);
 const variant = one('variant') ?? change.variant;
 const route = one('path') ?? change.path ?? '/';

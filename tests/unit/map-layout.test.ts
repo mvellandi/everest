@@ -33,7 +33,7 @@ describe('map layout', () => {
   });
 
   it('gives each tile the variant, route, and scenario that the board opens', () => {
-    expect(berlin).toMatchObject({ app: 'Site', id: 'one', path: '/members?place=Berlin&specialty=Retrieval', scenario: 'long' });
+    expect(berlin).toMatchObject({ app: 'site', appName: 'Site', id: 'one', path: '/members?place=Berlin&specialty=Retrieval', scenario: 'long' });
     expect(home).toMatchObject({ path: '/', scenario: '' });
     expect(email.id).toBeNull();
   });

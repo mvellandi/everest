@@ -721,6 +721,15 @@ test('an element in the Archive tab records its declared state, reopens it, and 
   await expect.poll(color).toBe('rgb(255, 0, 0)');
   expect((await page.evaluate(() => JSON.parse(localStorage.getItem('review-board:changes')!)))[0].action).toEqual(programActions[2]);
 
+  // A draft from before 2026-12-13 names the app. It still loads as a draft of the app ID.
+  await page.evaluate(() => {
+    const [change] = JSON.parse(localStorage.getItem('review-board:changes')!);
+    localStorage.setItem('review-board:changes', JSON.stringify([{ ...change, app: 'Club Web' }]));
+  });
+  await page.reload();
+  await waitForSettled(page);
+  await expect((await edits(page, 'Pocket Atlas')).locator('li')).toHaveCount(1);
+
   // A change whose declared state is gone fails with a message instead of selecting a hidden element.
   await page.evaluate(() => {
     const [change] = JSON.parse(localStorage.getItem('review-board:changes')!);

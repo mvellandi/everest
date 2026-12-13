@@ -21,7 +21,7 @@ export const Message = UiSchema.TaggedEnum({
   ZoomReset: {},
   FitAll: {},
   /** Zooms to an app's frame. The panel then shows the changes of that app. */
-  FrameChosen: { name: Schema.String },
+  FrameChosen: { app: Schema.String },
   Arrow: { direction: Schema.Literals(['left', 'right', 'up', 'down']) },
   TileFocused: { key: Schema.String },
   TileOpened: { key: Schema.String },

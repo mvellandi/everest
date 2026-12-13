@@ -6,10 +6,10 @@ export const requestUrl = '/club-web/?variant=field-quest#/members';
 
 export const styleSubmission: Submission = {
   key: 'initial-draft', version: 4, kind: 'review-change-set', authorization: 'reviewer', baseCommit,
-  app: 'Club Web', variant: 'field-quest',
+  app: 'club-web', variant: 'field-quest',
   changes: [{
     id: 'draft', updatedAt: '2026-12-01T10:00:00Z', routeId: 'members', path: '/members', url: requestUrl,
-    app: 'Club Web', variant: 'field-quest', variantName: 'Field Quest', scenario: null, theme: 'light',
+    app: 'club-web', variant: 'field-quest', variantName: 'Field Quest', scenario: null, theme: 'light',
     viewport: { width: 390, height: 844 }, scope: { instances: 'one', media: '(max-width: 480px)', interaction: 'base' }, action: null,
     style: { property: 'padding-top', before: '16px', after: '28px' }, text: null, note: null, group: null,
     element: {

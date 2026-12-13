@@ -96,7 +96,7 @@ test('Send to agent makes one batch per request, once, and skips proposals; the 
   const view = await history(client);
   const of = (id: string) => view.batches.find(batch => batch.kind === 'agent' && batch.input.requests[0].id === id)!;
   expect(of(style.id)).toMatchObject({ kind: 'agent', status: 'queued', base: baseCommit, scope: 'variant/club-web/field-quest',
-    input: { app: 'Club Web', variants: ['field-quest'], kind: 'style', requests: [{ id: style.id, revision: 1 }] } });
+    input: { app: 'club-web', variants: ['field-quest'], kind: 'style', requests: [{ id: style.id, revision: 1 }] } });
   expect(of(note.id).input).toMatchObject({ kind: 'note' });
   expect(of(atlas.id).scope).toBe('variant/club-web/pocket-atlas');
   expect(view.requests.find(request => request.id === proposed.id)?.status).toBe('proposed');

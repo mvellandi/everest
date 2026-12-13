@@ -26,7 +26,7 @@ const checkScope: Record<string, string[]> = { j1: ['variant.css', 'shared.css']
 const scope = (name: string): Scope => ({
   name, write: path => writeScope[name].includes(path), check: path => checkScope[name].includes(path),
 });
-const input = { app: 'Club Web', variants: ['field-quest'], before: 'a', after: 'b', handling: 'own' } as const;
+const input = { app: 'club-web', variants: ['field-quest'], before: 'a', after: 'b', handling: 'own' } as const;
 
 async function replay(trace: readonly Step[]) {
   const dir = mkdtempSync(join(tmpdir(), 'job-protocol-replay-'));

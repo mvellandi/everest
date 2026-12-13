@@ -2,6 +2,7 @@
 // The handoff record shape was adapted from the Directory Studio trial (BuilderIO agent-native visual-edit handoff, MIT).
 import { Effect, Schema } from 'effect';
 import { StateAction } from '../manifest.ts';
+import { AppRef } from '../apps.ts';
 
 const NullableString = Schema.NullOr(Schema.String);
 
@@ -81,7 +82,8 @@ export const TextChange = Schema.Struct({ before: Schema.String, after: Schema.S
 
 export const Change = Schema.Struct({
   id: Schema.String,
-  app: Schema.String,
+  /** The app ID. A draft from before 2026-12-13 has the app's name; loading gives its ID (`AppRef`). */
+  app: AppRef,
   variant: Schema.String,
   variantName: Schema.String,
   routeId: NullableString,

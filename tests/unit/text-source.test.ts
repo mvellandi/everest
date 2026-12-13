@@ -22,7 +22,7 @@ function checkout(files: Record<string, string>) {
 }
 const read = (root: string, path: string) => readFileSync(join(root, path), 'utf8');
 const edit = (selected: string[], before: string, handling: 'own' | 'shared' | 'override' | 'data', after = 'New') =>
-  ({ app: 'Club Web', variants: selected as [string, ...string[]], before, after, handling });
+  ({ app: 'club-web', variants: selected as [string, ...string[]], before, after, handling });
 
 test('text in each variant own file: one edit per variant, and the own file wins over a shared one', () => {
   const root = checkout({

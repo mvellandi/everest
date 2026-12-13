@@ -1,6 +1,6 @@
 // The apps that Everest builds, one record each. The launcher manifests, the review board, the review queue, and the
 // contract check (`npm run review:contract`) read them here. The source folder is the authority for Save and agents.
-import { Schema } from 'effect';
+import { Schema, SchemaGetter } from 'effect';
 
 const Text = Schema.String.check(Schema.isPattern(/\S/));
 
@@ -10,7 +10,7 @@ export type AppId = typeof AppId.Type;
 
 export const AppRecord = Schema.Struct({
   id: AppId,
-  /** The name that people see. Changes and queue records store it as `app`. */
+  /** The name that people see. Changes and queue records store the ID as `app` (`AppRef`). */
   name: Text,
   /** The app's page on the development server, for example `/club-web/`. */
   path: Schema.String.check(Schema.isPattern(/^\/[a-z0-9-]+\/$/)),
@@ -37,6 +37,22 @@ export const twitterApp = byId('twitter');
 export const emailApp = byId('email');
 
 export const appNamed = (name: string) => apps.find(app => app.name === name) ?? null;
+export const appById = (id: string) => apps.find(app => app.id === id) ?? null;
+
+/**
+ * The app ID for a stored `app` value. Records from before 2026-12-13 store the app's name ("Club Web"): this gives its
+ * ID ("club-web"). Any other value stays as it is, so that the checks that follow can refuse it.
+ */
+export const appIdOf = (value: string) => appNamed(value)?.id ?? value;
+
+/**
+ * The `app` field of a change, a queue request, a batch, and the board URL: an app ID. Decoding converts an app name
+ * from an earlier record to its ID, so that local drafts and queue records keep working (no data is rewritten).
+ */
+export const AppRef = Schema.String.check(Schema.isPattern(/\S/)).pipe(Schema.decode({
+  decode: SchemaGetter.transform(appIdOf),
+  encode: SchemaGetter.transform(appIdOf),
+}));
 
 /** The folder of a variant's own files. Save writes its `edits.css` there; an agent's variant scope is this folder. */
 export const variantFolder = (app: AppRecord, variant: string) => `${app.source}/variants/${variant}`;

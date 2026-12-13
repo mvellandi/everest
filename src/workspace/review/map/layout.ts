@@ -19,7 +19,9 @@ const rowGap = 48;
 
 export interface Tile extends Box {
   readonly key: string;
+  /** The app ID, and the name that people see. */
   readonly app: string;
+  readonly appName: string;
   /** The variant's name and ID. The ID is null for a page that the board cannot edit. */
   readonly variant: string;
   readonly id: string | null;
@@ -47,13 +49,13 @@ export function layoutOf(experiences: readonly ExperienceManifest[], page: Size,
           return {
             ...tile, x: left + index * (tile.width + tileGap), y: top,
             key: previewName(app.name, group.name, link.label),
-            app: app.name, variant: group.name, id: group.id && group.entry ? group.id : null, label: link.label, href: link.href,
+            app: app.id, appName: app.name, variant: group.name, id: group.id && group.entry ? group.id : null, label: link.label, href: link.href,
             path: url.hash.slice(1) || '/', scenario: url.searchParams.get('scenario') ?? '',
           };
         }),
       };
     });
-    const frame = { name: app.name, x, y: 0, width: columns * (tile.width + tileGap) - tileGap + 2 * padding, height: y, rows };
+    const frame = { id: app.id, name: app.name, x, y: 0, width: columns * (tile.width + tileGap) - tileGap + 2 * padding, height: y, rows };
     x += frame.width + frameGap;
     return frame;
   });

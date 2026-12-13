@@ -32,7 +32,7 @@ function validatePreview(experiences: readonly ExperienceManifest[], app: string
   } catch {
     throw new QueueError('Use a local development preview URL.');
   }
-  const group = experiences.find(entry => entry.name === app)?.previews.find(group => group.id === variant);
+  const group = experiences.find(entry => entry.id === app)?.previews.find(group => group.id === variant);
   if (!group?.entry) throw new QueueError('Unknown app or variant.');
   const expected = previewUrl(group.entry);
   if (actual.pathname.replace(/\/index\.html$/, '/') !== expected.pathname ||

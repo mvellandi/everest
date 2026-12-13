@@ -3,7 +3,7 @@ import { expect, test } from 'vitest';
 import { Change, changeKey, changesCss, textDrafts, textGroups, upsertChange } from '../../src/workspace/review/change-set.ts';
 
 const change = (interaction: Change['scope']['interaction'], after: string): Change => ({
-  id: interaction, updatedAt: '2026-12-02T10:00:00Z', app: 'Club Web', variant: 'pocket-atlas', variantName: 'Pocket Atlas',
+  id: interaction, updatedAt: '2026-12-02T10:00:00Z', app: 'club-web', variant: 'pocket-atlas', variantName: 'Pocket Atlas',
   routeId: 'home', path: '/', url: '/club-web/#/', scenario: null, viewport: { width: 390, height: 844 },
   element: {
     reviewId: null, reviewKey: null, anchor: 'main', path: 'div > a.button', similar: null, classed: null, label: 'main › a.button',
@@ -74,8 +74,8 @@ test('a preview shows only its variant text drafts; equal texts group across var
     ...change('base', 'red'), id: variant + after, variant, style: null, text: { before: 'Session archive', after },
   });
   const changes = [text('pocket-atlas', 'Archive'), text('field-quest', 'Archive'), text('reading-room', 'Old')];
-  expect(textDrafts(changes, 'Club Web', 'pocket-atlas').map(draft => draft.text)).toEqual(['Archive']);
-  expect(textGroups(changes, 'Club Web').map(group => [group.after, group.variants])).toEqual([
+  expect(textDrafts(changes, 'club-web', 'pocket-atlas').map(draft => draft.text)).toEqual(['Archive']);
+  expect(textGroups(changes, 'club-web').map(group => [group.after, group.variants])).toEqual([
     ['Archive', ['field-quest', 'pocket-atlas']], ['Old', ['reading-room']],
   ]);
   expect(changeKey(changes[0])).toContain('#text');

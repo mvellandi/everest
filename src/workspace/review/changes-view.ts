@@ -292,7 +292,7 @@ export function changesView(h: Html.H<Message>, model: Board) {
   const rows = agentRows(model, edits);
   const showEdits = edits.entries.length > 0 || edits.running || edits.failed !== null || model.finished.includes('edits');
   return [h.section.class('changes').attr('aria-labelledby', 'changes-title').children(
-    h.h2.id('changes-title').children('Changes', model.view === 'map' && h.span.class('count').children(` · ${model.app}`)),
+    h.h2.id('changes-title').children('Changes', model.view === 'map' && h.span.class('count').children(` · ${appFor(model.app).name}`)),
     model.storageFailed && feedback('error', 'Could not update browser storage. Reloading may lose changes or restore old drafts.'),
     model.syncError && feedback('error', `Cannot refresh the queue. ${model.syncError}`),
     feedback(notice.tone, notice.text),

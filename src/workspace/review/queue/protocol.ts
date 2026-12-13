@@ -1,6 +1,6 @@
 import { Schema } from 'effect';
 import { Change, Theme, mediaOptions } from '../change-set.ts';
-import { appNamed } from '../../apps.ts';
+import { AppRef, appById, appIdOf } from '../../apps.ts';
 import { editableProperties } from '../properties.ts';
 
 export const queuePath = '/__review_queue';
@@ -32,7 +32,7 @@ export const Submission = Schema.Struct({
   replaces: Schema.optionalKey(Reference),
   /** A request for a shared change that a blocked variant batch needs (Request shared change). */
   scope: Schema.optionalKey(Schema.Literal('shared')),
-  app: NonEmpty,
+  app: AppRef,
   variant: NonEmpty,
   changes: Schema.Array(Draft).check(Schema.isMinLength(1)),
 });
@@ -45,11 +45,11 @@ export type RequestKind = typeof RequestKind.Type;
 export const changeKind = (change: Pick<Draft, 'style' | 'note'>): RequestKind =>
   change.note?.trim() ? 'note' : change.style ? 'style' : 'text';
 /**
- * The app's folder under src/ for an app name, from the app registry (src/workspace/apps.ts): "Club Web" → "club-web",
- * "Twitter profile" → "twitter". Only an app with review support has one for the queue.
+ * The app's folder under src/ for an app ID, from the app registry (src/workspace/apps.ts): "club-web" → "club-web",
+ * "twitter" → "twitter". An app name from an earlier record also works. Only an app with review support has one.
  */
 export function appDirectory(app: string) {
-  const record = appNamed(app);
+  const record = appById(appIdOf(app));
   if (!record || record.support !== 'review') throw new QueueError(`The review queue does not support the app ${app}.`, 409);
   return record.source.slice('src/'.length);
 }
@@ -72,7 +72,7 @@ export const TextOption = Schema.Struct({
 export type TextOption = typeof TextOption.Type;
 /** A text edit from the board's Changes section: one text in the selected variants, saved one way. */
 export const TextEdit = Schema.Struct({
-  app: NonEmpty, variants: Schema.NonEmptyArray(NonEmpty), before: NonEmpty, after: NonEmpty,
+  app: AppRef, variants: Schema.NonEmptyArray(NonEmpty), before: NonEmpty, after: NonEmpty,
   handling: Schema.Literals(['own', 'shared', 'override', 'data']),
 });
 export type TextEdit = typeof TextEdit.Type;
@@ -84,7 +84,7 @@ export const StyleEdit = Schema.Struct({
 export type StyleEdit = typeof StyleEdit.Type;
 /** The reviewer's edits of one app that one Save writes and commits without a Compare: styles and exact texts. */
 export const EditInput = Schema.Struct({
-  app: NonEmpty, variants: Schema.NonEmptyArray(NonEmpty), styles: Schema.Array(StyleEdit), texts: Schema.Array(TextEdit),
+  app: AppRef, variants: Schema.NonEmptyArray(NonEmpty), styles: Schema.Array(StyleEdit), texts: Schema.Array(TextEdit),
 });
 export type EditInput = typeof EditInput.Type;
 /** Batch statuses. specs/README.md defines them for the job protocol and its traces. */
@@ -102,7 +102,7 @@ export const BatchEvent = Schema.Struct({
 export type BatchEvent = typeof BatchEvent.Type;
 /** The requests of an agent batch: one kind, one write scope, one app. */
 export const AgentInput = Schema.Struct({
-  app: NonEmpty, variants: Schema.NonEmptyArray(NonEmpty), kind: RequestKind, requests: Schema.NonEmptyArray(Reference),
+  app: AppRef, variants: Schema.NonEmptyArray(NonEmpty), kind: RequestKind, requests: Schema.NonEmptyArray(Reference),
 });
 export type AgentInput = typeof AgentInput.Type;
 /**
@@ -237,7 +237,7 @@ export const Operation = Schema.Union([
   /** The worker cannot make a candidate, for example because the change needs a shared file. */
   Schema.Struct({ type: Schema.Literal('blockBatch'), ref: Reference, token: NonEmpty, reason: NonEmpty }),
   /** Where a text is and the ways a Save can change it in the selected variants. Reads the checkout only. */
-  Schema.Struct({ type: Schema.Literal('planText'), app: NonEmpty, variants: Schema.NonEmptyArray(NonEmpty), before: NonEmpty }),
+  Schema.Struct({ type: Schema.Literal('planText'), app: AppRef, variants: Schema.NonEmptyArray(NonEmpty), before: NonEmpty }),
   /** Save on the Edits row: the queue writes the styles and texts in its own worktree, then commits them to main. */
   Schema.Struct({ type: Schema.Literal('saveEdits'), input: EditInput }),
   /** Makes a text batch: the queue applies the edit in its own worktree (see text-source.ts). Verify commits it. */

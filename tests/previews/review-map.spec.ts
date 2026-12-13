@@ -374,6 +374,7 @@ test('a change of app finds the source of its text drafts, so Save can run', asy
   await waitForSettled(page);
   await page.getByRole('textbox', { name: 'Text', exact: true }).fill('Member directory, edited');
   await waitForSettled(page);
+  // A board URL from before 2026-12-13 names the app. It still opens the app; new URLs have the app ID.
   await openMap(page, '?app=Twitter+profile');
   await expect(page.getByRole('heading', { name: 'Changes · Twitter profile' })).toBeVisible();
   await page.getByLabel('App').selectOption('Club Web');

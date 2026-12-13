@@ -256,9 +256,9 @@ function toCompare(model: Board, linkAll = false): Board {
 
 function chooseApp(model: Board, app: string): Board {
   if (model.view === 'map') {
-    const frame = layouts[model.width].frames.find(frame => frame.name === app);
+    const frame = layouts[model.width].frames.find(frame => frame.id === app);
     const closed = closePage(model);
-    const known = apps.some(entry => entry.name === app) ? app : model.app;
+    const known = apps.some(entry => entry.id === app) ? app : model.app;
     return { ...closed, app: known, map: { ...closed.map, camera: frame ? fitted(closed.map, model.width, frame) : closed.map.camera } };
   }
   return {
@@ -376,8 +376,8 @@ const ReviewBoard = Html.component({
       const next = { ...$.model, map: { ...$.model.map, camera: fittedAll($.model.map, $.model.width) } };
       return $.set(next).run(updateLocation(next));
     },
-    FrameChosen: ($, { name }) => {
-      const next = moved($.model, chooseApp($.model, name));
+    FrameChosen: ($, { app }) => {
+      const next = moved($.model, chooseApp($.model, app));
       return $.set(next.model).run(...next.commands);
     },
     Arrow: ($, { direction }) => {
@@ -788,7 +788,7 @@ const ReviewBoard = Html.component({
           choose: value => Message.ViewChosen({ view: value === 'map' ? 'map' : 'compare' }),
         }),
         apps.length > 1 && h.label('App', h.select.value(app).on('change', ({ value }) => Message.AppChanged({ app: value }))
-          .children(apps.map(entry => h.option(entry.name)))),
+          .children(apps.map(entry => h.option.attr('value', entry.id).children(entry.name)))),
         !onMap && h.fieldset.key('variants').children(
           h.legend('Variants'),
           appFor(app).groups.map(group => h.label.key(group.id).children(
@@ -822,7 +822,7 @@ const ReviewBoard = Html.component({
           'aria-keyshortcuts': 'Meta+Shift+C Control+Shift+C', title: 'Select element (⌘⇧C or Ctrl+Shift+C). Escape ends it.',
         }).disabled(compare !== null).on('click', Message.PickingToggled())
           .children(icon(h, SquareMousePointer, { size: 16 }), 'Select element'),
-        open && h.div.key('page').ref(pageTools).class('page-tools').attrs({ role: 'group', tabindex: '-1', 'aria-label': `${open.app}, ${open.variant}: ${open.label}` }).children(
+        open && h.div.key('page').ref(pageTools).class('page-tools').attrs({ role: 'group', tabindex: '-1', 'aria-label': `${open.appName}, ${open.variant}: ${open.label}` }).children(
           h.strong(`${open.variant} · ${open.label}`),
           compare && h.button.attr('type', 'button').on('click', Message.CompareClosed()).children('Show original'),
           !compare && open.id !== null && iconChoices({ h, model }, {
