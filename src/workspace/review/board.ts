@@ -23,9 +23,12 @@ import { closedMap, fitted, fittedAll, layouts, scaleOf, tileOf } from './map/ma
 import { mapView, tileButton } from './map/map-view';
 import { closePage, compareVariants, openPage, openTile, proposalForPage, showingMap, tileFor } from './map/pages';
 import { sameElement, selectorFor } from './selection';
-import { closedBatchStatuses, currentRequest, editBatchOf, QueueCommand, reopenRequest, retireClosed, snapshot, unsubmitted } from './queue/board-command';
+import {
+  CloseCandidate, closedBatchStatuses, currentRequest, editBatchOf, OpenCandidate, PlanText, QueueCommand, reopenRequest, retireClosed, snapshot,
+  unsubmitted,
+} from './queue/board-command';
 import { readReviewCommit, ReviewQueue } from './queue/client';
-import { BatchRecord, Commit, Reference, changeKind, queueChangedEvent, type QueueView } from './queue/protocol';
+import { BatchRecord, Commit, changeKind, queueChangedEvent, type QueueView } from './queue/protocol';
 import './board.css';
 
 const widthDevices = {
@@ -121,31 +124,6 @@ function linkedText(before: Board, next: Board) {
     .map(target => newChange(next, target, { text: { before: target.ownText!, after: draft.text!.after } }));
 }
 
-/** Asks the queue where a text is and how Save can change it. */
-class PlanText extends Command.Service<PlanText>()('PlanReviewText', {
-  args: { key: Schema.String, app: Schema.String, variants: Schema.NonEmptyArray(Schema.String), before: Schema.String },
-  success: Message,
-}) {
-  static readonly layer = this.toLayer(Effect.gen(function*() {
-    const queue = yield* ReviewQueue;
-    return ({ key, app, variants, before }) => queue.send({ type: 'planText', app, variants, before }).pipe(Effect.match({
-      onSuccess: options => Message.TextPlanned({ key, options, error: null }),
-      onFailure: error => Message.TextPlanned({ key, options: [], error: error.message }),
-    }));
-  }));
-}
-
-/** Starts the batch's candidate preview. The queue answers when the preview serves pages. */
-class OpenCandidate extends Command.Service<OpenCandidate>()('OpenReviewCandidate', { args: { ref: Reference }, success: Message }) {
-  static readonly layer = this.toLayer(Effect.gen(function*() {
-    const queue = yield* ReviewQueue;
-    return ({ ref }) => queue.send({ type: 'openCandidate', ref }).pipe(Effect.match({
-      onSuccess: view => Message.CompareOpened({ ref, candidate: view.candidate, path: view.path }),
-      onFailure: error => Message.CompareFailed({ ref, error: error.message }),
-    }));
-  }));
-}
-
 /** Shows a row's done state for two seconds, then removes the row. */
 const finishRow = Command.make('FinishReviewRow', { args: { key: Schema.String } }, ({ key }) =>
   Effect.sleep('2 seconds').pipe(Effect.as(Message.RowFinished({ key }))));
@@ -168,14 +146,6 @@ function newlyReady(model: Board, after: QueueView) {
   return after.batches.find(batch => batch.kind === 'agent' && batch.input.app === model.app && batch.status === 'candidate'
     && model.queue?.batches.some(old => old.id === batch.id && old.status !== 'candidate')
     && (!open || proposalForPage(model, after, batch)));
-}
-
-/** Stops the candidate preview. A failure leaves it to stop with the next one or with the dev server. */
-class CloseCandidate extends Command.Service<CloseCandidate>()('CloseReviewCandidate', {}) {
-  static readonly layer = this.toLayer(Effect.gen(function*() {
-    const queue = yield* ReviewQueue;
-    return () => queue.send({ type: 'closeCandidate' }).pipe(Effect.ignore);
-  }));
 }
 
 /**

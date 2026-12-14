@@ -192,6 +192,39 @@ export class QueueCommand extends Command.Service<QueueCommand>()('ReviewQueue',
   }));
 }
 
+/** Asks the queue where a text is and how Save can change it. */
+export class PlanText extends Command.Service<PlanText>()('PlanReviewText', {
+  args: { key: Schema.String, app: Schema.String, variants: Schema.NonEmptyArray(Schema.String), before: Schema.String },
+  success: Message,
+}) {
+  static readonly layer = this.toLayer(Effect.gen(function*() {
+    const queue = yield* ReviewQueue;
+    return ({ key, app, variants, before }) => queue.send({ type: 'planText', app, variants, before }).pipe(Effect.match({
+      onSuccess: options => Message.TextPlanned({ key, options, error: null }),
+      onFailure: error => Message.TextPlanned({ key, options: [], error: error.message }),
+    }));
+  }));
+}
+
+/** Starts the batch's candidate preview. The queue answers when the preview serves pages. */
+export class OpenCandidate extends Command.Service<OpenCandidate>()('OpenReviewCandidate', { args: { ref: Reference }, success: Message }) {
+  static readonly layer = this.toLayer(Effect.gen(function*() {
+    const queue = yield* ReviewQueue;
+    return ({ ref }) => queue.send({ type: 'openCandidate', ref }).pipe(Effect.match({
+      onSuccess: view => Message.CompareOpened({ ref, candidate: view.candidate, path: view.path }),
+      onFailure: error => Message.CompareFailed({ ref, error: error.message }),
+    }));
+  }));
+}
+
+/** Stops the candidate preview. A failure leaves it to stop with the next one or with the dev server. */
+export class CloseCandidate extends Command.Service<CloseCandidate>()('CloseReviewCandidate', {}) {
+  static readonly layer = this.toLayer(Effect.gen(function*() {
+    const queue = yield* ReviewQueue;
+    return () => queue.send({ type: 'closeCandidate' }).pipe(Effect.ignore);
+  }));
+}
+
 function batchTone(batch: BatchRecord) {
   if (['failed', 'blocked', 'stale'].includes(batch.status)) return 'error';
   return closedBatchStatuses.includes(batch.status) ? 'success' : 'info';
