@@ -109,7 +109,8 @@ const withRetryKey = (input: Omit<Submission, 'key'>) => Effect.promise(async ()
   return { ...input, key: [...digest].map(byte => byte.toString(16).padStart(2, '0')).join('') };
 });
 
-export class QueueCommand extends Command.Service<QueueCommand>()('ReviewQueue', {
+/** One reviewer action on the queue (`Action`), then a read of the queue. Its key differs from the `ReviewQueue` service. */
+export class QueueCommand extends Command.Service<QueueCommand>()('ReviewQueueAction', {
   args: { action: Action },
   success: Message,
 }) {
