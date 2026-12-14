@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
+import { Schema } from 'effect';
 import {
-  QueueError, decode, Submission, validateSubmission,
-  type AgentInput, type BatchEvent, type EditInput, type BatchRecord, type BatchStatus, type RequestRecord, type Reference, type TextEdit,
+  BatchEvent, BatchRecord, QueueError, RequestRecord, decode, Submission, validateSubmission,
+  type AgentInput, type EditInput, type BatchStatus, type Reference, type TextEdit,
 } from './protocol.ts';
-import { appIdOf } from '../../apps.ts';
 
 const schema = `
 PRAGMA busy_timeout = 5000;
@@ -38,45 +38,40 @@ FROM batch_revisions r JOIN batch_events e ON e.seq = (
 )
 WHERE r.revision = (SELECT MAX(revision) FROM batch_revisions WHERE id = r.id)`;
 
+/** Rows as SQLite gives them. Only `stored` turns a row into a record: the other code reads a row's id and status. */
 type EventRow = {
-  seq: number; id: string; revision: number; status: BatchStatus; at: number; attempt: number; owner: string | null;
+  seq: number; id: string; revision: number; status: string; at: number; attempt: number; owner: string | null;
   token: string | null; expires_at: number | null; candidate: string | null; files: string; head: string | null;
   commit_sha: string | null; reason: string | null;
 };
-type BatchRow = EventRow & { kind: BatchRecord['kind']; scope: string; base: string; input: string };
-
-function batchEvent(row: EventRow): BatchEvent {
-  return {
-    seq: row.seq, id: row.id, revision: row.revision, status: row.status, at: row.at, attempt: row.attempt, owner: row.owner,
-    expiresAt: row.expires_at, candidate: row.candidate, files: JSON.parse(row.files), head: row.head, commit: row.commit_sha,
-    reason: row.reason,
-  };
-}
+type BatchRow = EventRow & { kind: string; scope: string; base: string; input: string };
 
 /**
- * Rows from before 2026-12-13 store the app's name as `app`. Reading gives the app ID (`appIdOf`). The stored rows stay
- * as they are, so revisions, submission keys, and the event ledger keep their original values.
+ * Every read decodes the stored row with the schema of the protocol. A row that does not decode is a fault of the
+ * queue, not of the request: status 500, with the row named, before the record reaches the board or an agent.
+ *
+ * Decoding also migrates earlier rows. Rows from before 2026-12-13 store the app's name as `app`: `AppRef` reads it
+ * as the app ID. The stored rows stay as they are, so revisions, submission keys, and the event ledger keep their
+ * original values.
  */
-function withAppId<T extends { app: string }>(value: T): T {
-  return { ...value, app: appIdOf(value.app) };
-}
-function batchInput(input: BatchRecord['input']): BatchRecord['input'] {
-  const migrated = withAppId(input);
-  return 'texts' in migrated ? { ...migrated, texts: migrated.texts.map(withAppId) } : migrated;
-}
-
-/** A stored request as the queue would store it now, or null if it no longer decodes. */
-function storedSnapshot(json: string) {
+function stored<S extends Schema.Decoder<unknown>>(schema: S, row: string, read: () => unknown): S['Type'] {
   try {
-    return JSON.stringify(decode(Submission, JSON.parse(json)));
-  } catch {
-    return null;
+    return Schema.decodeUnknownSync(schema)(read());
+  } catch (error) {
+    throw new QueueError(`The stored ${row} is not valid: ${error instanceof Error ? error.message : String(error)}`, 500);
   }
 }
 
-function batchRecord(row: BatchRow): BatchRecord {
-  return { ...batchEvent(row), kind: row.kind, scope: row.scope, base: row.base, input: batchInput(JSON.parse(row.input)) } as BatchRecord;
-}
+const eventFields = (row: EventRow) => ({
+  seq: row.seq, id: row.id, revision: row.revision, status: row.status, at: row.at, attempt: row.attempt, owner: row.owner,
+  expiresAt: row.expires_at, candidate: row.candidate, files: JSON.parse(row.files), head: row.head, commit: row.commit_sha,
+  reason: row.reason,
+});
+
+const batchEvent = (row: EventRow) => stored(BatchEvent, `event ${row.seq} of batch ${row.id}`, () => eventFields(row));
+
+const batchRecord = (row: BatchRow) => stored(BatchRecord, `batch ${row.id} revision ${row.revision}`,
+  () => ({ ...eventFields(row), kind: row.kind, scope: row.scope, base: row.base, input: JSON.parse(row.input) }));
 
 /** Statuses after which a batch takes no more work. */
 const closedBatch: readonly BatchStatus[] = ['integrated', 'rejected', 'withdrawn'];
@@ -92,9 +87,9 @@ type Row = { id: string; revision: number; submission: string; status: string };
 
 function record(row: Row): RequestRecord {
   // A status from before agent batches (claimed, applied, verified, …) reads as closed.
-  const status = (requestStatuses as readonly string[]).includes(row.status) ? row.status as RequestRecord['status'] : 'closed';
-  const submission = withAppId(JSON.parse(row.submission) as Submission);
-  return { id: row.id, revision: row.revision, submission: { ...submission, changes: submission.changes.map(withAppId) }, status };
+  const status = (requestStatuses as readonly string[]).includes(row.status) ? row.status : 'closed';
+  return stored(RequestRecord, `request ${row.id} revision ${row.revision}`,
+    () => ({ id: row.id, revision: row.revision, submission: JSON.parse(row.submission), status }));
 }
 
 export function openQueue(path: string, clock = Date.now, leaseMs = 30 * 60_000) {
@@ -126,12 +121,14 @@ export function openQueue(path: string, clock = Date.now, leaseMs = 30 * 60_000)
       next.candidate, next.files, next.head, next.commit_sha, next.reason);
   }
 
+  /** The current row of a batch, after its record decodes. A transition writes the next row from it. */
   function requireBatch(ref: typeof Reference.Type, statuses: readonly BatchStatus[]) {
     const row = batchById.get(ref.id) as BatchRow | undefined;
     if (!row) throw new QueueError('Batch not found.', 404);
-    if (row.revision !== ref.revision) throw new QueueError('Batch revision is obsolete.', 409);
-    if (!statuses.includes(row.status)) throw new QueueError(`The batch is ${row.status}.`, 409);
-    return row;
+    const batch = batchRecord(row);
+    if (batch.revision !== ref.revision) throw new QueueError('Batch revision is obsolete.', 409);
+    if (!statuses.includes(batch.status)) throw new QueueError(`The batch is ${batch.status}.`, 409);
+    return Object.assign(row, { batch });
   }
 
   const currentBatch = (id: string) => batchRecord(batchById.get(id) as BatchRow);
@@ -142,8 +139,8 @@ export function openQueue(path: string, clock = Date.now, leaseMs = 30 * 60_000)
 
   /** The newest agent batch that holds the request revision. */
   function batchOf(ref: typeof Reference.Type) {
-    return (batchesAll.all() as BatchRow[]).find(row => row.kind === 'agent' &&
-      (JSON.parse(row.input) as AgentInput).requests.some(request => request.id === ref.id && request.revision === ref.revision));
+    return (batchesAll.all() as BatchRow[]).map(batchRecord).find(batch => batch.kind === 'agent' &&
+      batch.input.requests.some(request => request.id === ref.id && request.revision === ref.revision));
   }
 
   function transaction<A>(operation: (now: number) => A): A {
@@ -167,7 +164,7 @@ export function openQueue(path: string, clock = Date.now, leaseMs = 30 * 60_000)
   function requireCurrent(ref: typeof Reference.Type) {
     const row = latest(ref.id);
     if (!row) throw new QueueError('Request not found.', 404);
-    if (row.revision !== ref.revision) throw new QueueError('Request revision is obsolete.', 409);
+    if (record(row).revision !== ref.revision) throw new QueueError('Request revision is obsolete.', 409);
     return row;
   }
 
@@ -228,8 +225,8 @@ export function openQueue(path: string, clock = Date.now, leaseMs = 30 * 60_000)
     verify(ref: typeof Reference.Type, candidate: string, write: (path: string) => boolean) {
       return transaction(now => {
         const row = requireBatch(ref, ['candidate']);
-        if (row.candidate !== candidate) throw new QueueError('The candidate changed. Review it again.', 409);
-        if (!(JSON.parse(row.files) as string[]).every(write)) throw new QueueError('The candidate changes files outside its scope.', 409);
+        if (row.batch.candidate !== candidate) throw new QueueError('The candidate changed. Review it again.', 409);
+        if (!row.batch.files.every(write)) throw new QueueError('The candidate changes files outside its scope.', 409);
         moveBatch(row, 'accepting', now);
         return currentBatch(ref.id);
       });
@@ -298,7 +295,7 @@ export function openQueue(path: string, clock = Date.now, leaseMs = 30 * 60_000)
         const existing = byKey.get(submission.key) as Row | undefined;
         if (existing) {
           // Compare with the stored snapshot decoded now, so that a retry from before the app ID change still matches.
-          if (existing.submission !== json && storedSnapshot(existing.submission) !== json) throw new QueueError('Submission key already belongs to a different snapshot.', 409);
+          if (existing.submission !== json && JSON.stringify(record(existing).submission) !== json) throw new QueueError('Submission key already belongs to a different snapshot.', 409);
           return record(existing);
         }
         accept(submission);

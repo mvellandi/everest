@@ -207,6 +207,31 @@ test('a request status from before agent batches reads as closed', async () => {
   expect((await history(client)).requests).toMatchObject([{ id: request.id, status: 'closed' }]);
 });
 
+test('a stored row that is not valid stops the read with status 500 and names the row', async () => {
+  const client = await start();
+  const request = await submit(client);
+  const db = new DatabaseSync(join(dir, 'queue.sqlite'));
+  const broken = JSON.stringify({ ...submission, variant: '' });
+  db.prepare('UPDATE revisions SET submission = ? WHERE id = ?').run(broken, request.id);
+  db.close();
+
+  for (const body of [{ type: 'history' }, { type: 'withdraw', ref: { id: request.id, revision: 1 } }] as const) {
+    const res = await client.post(body);
+    expect(res.status).toBe(500);
+    expect((await res.json()).error).toMatch(new RegExp(`^The stored request ${request.id} revision 1 is not valid: `));
+  }
+
+  const repaired = new DatabaseSync(join(dir, 'queue.sqlite'));
+  repaired.prepare("INSERT INTO batch_revisions (id, revision, kind, scope, base, input) VALUES ('batch-1', 1, 'text', 'shared', ?, '{}')")
+    .run(baseCommit);
+  repaired.prepare("INSERT INTO batch_events (id, revision, status, at, attempt, files) VALUES ('batch-1', 1, 'queued', 1, 0, '[]')").run();
+  repaired.prepare('UPDATE revisions SET submission = ? WHERE id = ?').run(JSON.stringify(submission), request.id);
+  repaired.close();
+  const res = await client.post({ type: 'history' });
+  expect(res.status).toBe(500);
+  expect((await res.json()).error).toMatch(/^The stored batch batch-1 revision 1 is not valid: /);
+});
+
 test('rejects invalid snapshots and cross-origin requests', async () => {
   const client = await start();
   expect((await client.post({ type: 'submit', submission }, { origin: 'https://other.example' })).status).toBe(403);
