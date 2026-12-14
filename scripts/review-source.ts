@@ -8,14 +8,17 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { createServer as createNetServer } from 'node:net';
 import path from 'node:path';
-import { chromium } from '@playwright/test';
+import { chromium, type Page } from '@playwright/test';
+import { Schema } from 'effect';
 import { createServer } from 'vite';
 import { apps, appById, appIdOf } from '../src/workspace/apps.ts';
+import { StateAction, stepsText, type StateSteps } from '../src/workspace/manifest.ts';
 import { attribute, declaredNames, lineOf, referencedVariables, type Attribution, type CdpMatched, type Declaration } from '../src/workspace/review/attribution/cascade.ts';
 
 const help = `Usage: npm run review:source -- [--change <file>] [options]
   --change <file>   a change record, or a submission (first change, or --index <n>), as JSON. "-" reads stdin.
-                    It gives the app, variant, page, scenario, element, viewport, theme, state, and property.
+                    It gives the app, variant, page, scenario, element, viewport, theme, state, property, and the
+                    component state (action.steps), which opens before the tool reads the element.
   --app <id>        app ID (default club-web)        --variant <id>     variant ID
   --path <route>    page route, for example /live    --scenario <id>    fixture scenario
   --selector <css>  the element                      --property <name>  repeat for more properties
@@ -45,6 +48,7 @@ type ChangeRecord = {
   app?: string; variant?: string; path?: string; scenario?: string | null; viewport?: { width: number; height: number };
   theme?: string; element?: { selector?: string }; scope?: { interaction?: string; media?: string };
   style?: { property?: string; properties?: ReadonlyArray<{ property: string }> } | null;
+  action?: unknown;
 };
 let change: ChangeRecord = {};
 if (one('change')) {
@@ -67,6 +71,9 @@ const state = one('state') ?? change.scope?.interaction ?? 'base';
 const properties = (options.property as string[] | undefined)
   ?? [...(change.style?.property ? [change.style.property] : []), ...(change.style?.properties ?? []).map(item => item.property)];
 if (!properties.length) fail('Give --property, or a change with a style edit.');
+// The component state that shows the element (a tab, a dialog, an open list, expanded content). A change from before
+// 2026-12-14 has one `step`; decoding gives its `steps`.
+const action = change.action ? Schema.decodeUnknownSync(StateAction)(change.action) : null;
 const forced: Record<string, string[]> = { base: [], hover: ['hover'], focus: ['focus', 'focus-visible'], pressed: ['hover', 'active'] };
 if (!forced[state]) fail(`Unknown state ${state}.`);
 
@@ -74,6 +81,32 @@ const root = process.cwd();
 const git = (...args: string[]) => { try { return execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim(); } catch { return null; } };
 const commit = git('rev-parse', 'HEAD');
 const dirty = (git('status', '--porcelain', '--', 'src', 'main.css', 'themes') ?? '') !== '';
+
+/** Repeats the steps with accessible roles, as an agent's Playwright test does (apply-review-request). */
+async function openState(page: Page, steps: StateSteps) {
+  const timeout = 10_000;
+  for (const step of steps) {
+    switch (step._tag) {
+      case 'SelectTab':
+        await page.getByRole('tablist', { name: step.list, exact: true }).getByRole('tab', { name: step.tab, exact: true }).click({ timeout });
+        break;
+      case 'OpenDialog':
+        await page.getByRole('button', { name: step.trigger, exact: true }).click({ timeout });
+        await page.getByRole('dialog', { name: step.dialog, exact: true }).waitFor({ timeout });
+        break;
+      case 'OpenSelect':
+        await page.getByRole('combobox', { name: step.select, exact: true }).click({ timeout });
+        await page.getByRole('listbox').waitFor({ timeout });
+        break;
+      case 'Expand': {
+        const button = page.getByRole('button', { name: step.button, exact: true });
+        await button.click({ timeout });
+        await page.waitForFunction(node => node?.getAttribute('aria-expanded') === 'true', await button.elementHandle(), { timeout });
+        break;
+      }
+    }
+  }
+}
 
 async function freePort() {
   return new Promise<number>((resolve, reject) => {
@@ -109,6 +142,9 @@ try {
   const sheets = new Map<string, { sourceURL: string; ownerNode?: number; origin: string }>();
   cdp.on('CSS.styleSheetAdded', ({ header }) => sheets.set(header.styleSheetId, header));
   await page.goto(page_url);
+  if (action) {
+    await openState(page, action.steps).catch(() => fail(`Could not open ${action.label} (${stepsText(action.steps)}) on ${page_url}.`));
+  }
   const target = page.locator(selector).first();
   await target.waitFor({ state: 'attached', timeout: 15000 }).catch(() => fail(`No element matches ${selector} on ${page_url}.`));
   await page.evaluate(() => document.fonts.ready);
@@ -188,7 +224,7 @@ try {
 
   const report = {
     app: app.id, variant: variant ?? null, url: page_url.replace(origin, ''), commit, uncommittedSourceChanges: dirty,
-    viewport: { width, height }, theme, state, element: { selector, matches, ...(matches > 1 ? { note: 'Several elements match; the first one is used.' } : {}) },
+    viewport: { width, height }, theme, state, componentState: action && { id: action.id, label: action.label, steps: action.steps }, element: { selector, matches, ...(matches > 1 ? { note: 'Several elements match; the first one is used.' } : {}) },
     properties: await Promise.all(properties.map(property => describe(property, attribute(property, matched, longhands), 0))),
   };
   console.log(JSON.stringify(report, null, 2));

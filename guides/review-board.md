@@ -160,7 +160,7 @@ The board, Save, and agents read one contract. `npm run review:contract` prints 
 
 ## Find where a style is set (agents)
 
-The inspector shows values, not the rules that set them. Agents find the rule with `npm run review:source`. It opens the variant page without the board, so without drafts, and asks Chrome (DevTools Protocol) which declaration gives the element its value. It prints JSON: the declaration as written (`clamp()`, `var()`), its file and line, the declarations that it overrides with their specificity and `@layer` or `@media`, and where each theme variable that it reads is set. It also records the commit, viewport, theme, and state.
+The inspector shows values, not the rules that set them. Agents find the rule with `npm run review:source`. It opens the variant page without the board, so without drafts, and asks Chrome (DevTools Protocol) which declaration gives the element its value. It prints JSON: the declaration as written (`clamp()`, `var()`), its file and line, the declarations that it overrides with their specificity and `@layer` or `@media`, and where each theme variable that it reads is set. It also records the commit, viewport, theme, and state. With `--change`, it first opens the change's component state (`action.steps`, for example the Archive tab and then a recording) with accessible roles, as an agent's test does, and reports it as `componentState`. A state that the page does not have stops the run with its name.
 
 ```sh
 npm run review:source -- --change change.json --property color      # a change record or a submission from the queue
