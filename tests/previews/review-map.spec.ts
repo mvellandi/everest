@@ -16,9 +16,10 @@ const pageFrame = (page: Page, name: string) => frame(page, name.replace('Club W
 const mina = '[data-review-key="mina-rao"]';
 const padding = (page: Page, name: string) => pageFrame(page, name).locator(mina).first().evaluate(node => getComputedStyle(node).paddingTop);
 
-async function inView(page: Page, name: string) {
+/** Waits until the tile, or the open page with `open`, is whole in the map's view. */
+async function inView(page: Page, name: string, open = false) {
   await expect.poll(async () => {
-    const box = await tile(page, name).boundingBox();
+    const box = await (open ? page.locator('.tile[data-open]') : tile(page, name)).boundingBox();
     const view = await page.locator('.map-view').boundingBox();
     return box && view && box.x >= view.x - 1 && box.y >= view.y - 1
       && box.x + box.width <= view.x + view.width + 1 && box.y + box.height <= view.y + view.height + 1;
@@ -228,7 +229,7 @@ test('another tile of the same variant opens with no selection, and keeps the no
   await expect(page.getByRole('navigation', { name: 'Element path' })).toBeVisible();
 });
 
-test('Compare keeps the route and the selected element, and Map returns', async ({ page }) => {
+test('Compare keeps the route and the selected element, and Map opens the page with the element selected', async ({ page }) => {
   await openMap(page);
   await open(page, berlin);
   await selectMina(page, berlin);
@@ -237,9 +238,30 @@ test('Compare keeps the route and the selected element, and Map returns', async 
   await expect(page).toHaveURL(/variants=pocket-atlas%2Cfield-quest&path=%2Fmembers%3Fplace%3DBerlin/);
   await expect(frame(page, 'Field Quest').locator('[data-review-selected]')).toHaveCount(1);
   await expect(page.getByRole('navigation', { name: 'Element path' })).toBeVisible();
+
+  // Map opens the selected variant's page, fitted to the view, and selects the element there again.
+  await page.getByRole('button', { name: 'Map', exact: true }).click();
+  await waitForSettled(page);
+  await expect(page).not.toHaveURL(/variants=/);
+  await expect(tools(page, berlin)).toBeVisible();
+  await inView(page, berlin, true);
+  const selected = pageFrame(page, berlin).locator('[data-review-selected]');
+  await expect(selected).toHaveCount(1);
+  await expect(selected).toHaveText('Mina Rao');
+  await expect(page.getByRole('navigation', { name: 'Element path' })).toBeVisible();
+
+  // Escape clears the selection, then closes the page.
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await expect(tools(page, berlin)).toHaveCount(0);
+  await expect(tile(page, berlin)).toBeVisible();
+
+  // Without a selection, Map shows the map as it was.
+  await page.getByRole('button', { name: 'Compare variants' }).click();
+  await waitForSettled(page);
   await page.getByRole('button', { name: 'Map', exact: true }).click();
   await expect(tile(page, berlin)).toBeVisible();
-  await expect(page).not.toHaveURL(/variants=/);
+  await expect(tools(page, berlin)).toHaveCount(0);
 });
 
 test('All variants on a Map page opens Compare with the element selected in every variant', async ({ page }) => {

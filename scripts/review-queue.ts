@@ -5,7 +5,8 @@ import { Operation, decode } from '../src/workspace/review/queue/protocol.ts';
 const help = `Usage: npm run review:queue -- <list|history|submit|withdraw|claimBatch|reportBatch|blockBatch>
 The Vite development server must be running. Set EVEREST_REVIEW_URL for a different loopback port.
 JSON input on stdin
-  list, history: no input. list shows the queued agent batches with their requests.
+  list, history: no input. list shows the agent batches that wait for an agent, with their requests.
+    history shows every request and batch, also the claimed and finished ones.
   submit: { submission } with explicit authorization "reviewer", "direct", or "proposal"
   withdraw: { ref: { id, revision } } for a proposed or queued request
   claimBatch: { ref: { id, revision }, worker } returns { batch, token, path, requests }. Change files in path only.
@@ -26,7 +27,12 @@ try {
     }
     const input = ['list', 'history'].includes(type) ? {} : JSON.parse(readFileSync(0, 'utf8'));
     const operation = decode(Operation, { ...input, type });
-    console.log(JSON.stringify(await sendQueueOperation(base.href, operation), null, 2));
+    const result = await sendQueueOperation(base.href, operation);
+    console.log(JSON.stringify(result, null, 2));
+    // The hint goes to stderr, so that stdout stays JSON for scripts and agents.
+    if (type === 'list' && Array.isArray(result) && result.length === 0) {
+      console.error('No queued agent batches. A batch that an agent claimed or finished, and every request, is in `history`.');
+    }
   }
 } catch (error) {
   console.error(JSON.stringify({ error: error instanceof Error ? error.message : String(error) }));

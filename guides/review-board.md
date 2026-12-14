@@ -15,7 +15,7 @@ The review board shows every page on one map, edits a page in place, compares it
    - **Select elements** (default): a click selects an element for the inspector. It stays on after a selection.
    - **Play:** use the page. Navigation clears the selection. Escape and the arrow keys belong to the page.
 4. Escape clears the selection. With no selection, it closes the page and returns to the earlier view of the map. A page that was used in Play loads again, so that the tile shows its named state.
-5. **Compare variants** shows the open page's route, scenario, and selected element in every variant that has the route. **Map** returns.
+5. **Compare variants** shows the open page's route, scenario, and selected element in every variant that has the route. **Map** returns. With an element selected, Map opens the selected variant's page, fitted to the view, and selects the element there again; Escape clears the selection, then closes the page.
 6. The panel shows the changes of one app and names it. The **App** choice, an app name on the map, and an open page set it.
 7. A closed tile shows the drafts that were made on its own route. After **Save**, every tile shows the committed result.
 8. A change in **Changes** opens its tile. A change on a page without a tile opens in Compare.

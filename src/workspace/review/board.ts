@@ -227,6 +227,22 @@ function toCompare(model: Board, linkAll = false): Board {
   return navigate({ ...closed, variants, missing: [], request, requestToken: request?.token ?? model.requestToken }, model.path, open.id);
 }
 
+/**
+ * The Map. With a selection in Compare, the Map opens the selected variant's page, fitted to the view, and selects the
+ * element again there, as opening a change does. A page that the Map does not show leaves the Map as it was.
+ */
+function toMap(model: Board): Board {
+  const { selected } = model;
+  const tile = model.view === 'compare' && selected ? layouts[model.width].tiles.find(tile => tile.app === model.app
+    && tile.id === selected.variant && tile.path === model.path && tile.scenario === model.scenario) : undefined;
+  if (!tile) return { ...clearSelection(model), view: 'map', picking: false };
+  // The open page shows one variant, so only the added elements of that variant come along.
+  const request = reselect({ ...model, added: model.added.filter(entry => entry.variant === selected!.variant) }, selected);
+  const opened = openPage(model, tile.key);
+  // A declared state changes the page, so the page loads again when it closes.
+  return { ...opened, request, requestToken: request?.token ?? model.requestToken, map: { ...opened.map, used: request?.action != null } };
+}
+
 function chooseApp(model: Board, app: string): Board {
   if (model.view === 'map') {
     const frame = layouts[model.width].frames.find(frame => frame.id === app);
@@ -326,7 +342,7 @@ export const ReviewBoard = Html.component({
     ViewChosen: ($, { view }) => {
       const { model } = $;
       const base = model.compare ? { ...model, compare: null } : model;
-      const next = moved(model, view === 'compare' ? toCompare(model) : { ...clearSelection(base), view, picking: false });
+      const next = moved(model, view === 'compare' ? toCompare(model) : toMap(base));
       return $.set(next.model).run(...next.commands);
     },
     MapResized: ($, { size }) => {
