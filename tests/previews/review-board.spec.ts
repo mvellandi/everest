@@ -184,6 +184,23 @@ test('a click selects the exact element, and the scope can include every instanc
   expect(await style(fieldQuest, name('luca-meyer'), 'font-size')).toBe('31px');
 });
 
+test('opening a note for every member card selects the card that was selected, and the row shows its number', async ({ page }) => {
+  await page.goto(board + '&path=/members');
+  await selectCard(page, 'Field Quest', luca);
+  await page.getByRole('button', { name: 'Every member-card' }).click();
+  const row = await noteRow(page, 'member-card (luca-meyer)', 'Check the spacing');
+  // The number is the row's pin on the Map.
+  await expect(row.locator('.row-number')).toHaveText('1');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('navigation', { name: 'Element path' })).toHaveCount(0);
+
+  await openRow(row);
+  await row.getByRole('button', { name: 'member-card (luca-meyer)' }).click();
+  const path = page.getByRole('navigation', { name: 'Element path' });
+  await expect(path.getByRole('button', { name: 'member-card (luca-meyer)' })).toHaveAttribute('aria-current', 'true');
+  await expect(page.getByRole('button', { name: 'Every member-card' })).toHaveAttribute('aria-pressed', 'true');
+});
+
 test('a width-scoped edit applies only to matching preview widths', async ({ page }) => {
   await page.goto(board + '&path=/members');
   const fieldQuest = frame(page, 'Field Quest');

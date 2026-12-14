@@ -15,6 +15,9 @@ export function plannedTexts(model: Board) {
   });
 }
 
+/** A text group with its plan and chosen handling. */
+export type TextGroup = ReturnType<typeof plannedTexts>[number];
+
 export function editsOf(model: Board) {
   const styles = model.changes.filter(change => change.app === model.app && change.style);
   const groups = plannedTexts(model);

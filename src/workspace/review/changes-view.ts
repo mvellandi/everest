@@ -11,12 +11,13 @@ import { tip } from './controls/controls';
 import { appFor, type Board } from './board-state';
 import { Message } from './board-message';
 import { interactionLabel, mediaLabel, type LocalDraft } from './change-set';
-import { editsOf } from './edits';
+import { agentRows, batchLabels, rowStatus, type AgentRow, type RowState } from './agent-rows';
+import { editsOf, type TextGroup } from './edits';
 import { proposalForPage } from './map/pages';
-import { batchOfRequest, closedBatchStatuses, unsubmitted } from './queue/board-command';
-import { changeKind, type BatchRecord, type RequestKind, type RequestRecord, type TextOption } from './queue/protocol';
+import { batchOfRequest, closedBatchStatuses } from './queue/board-command';
+import type { RequestKind, RequestRecord, TextOption } from './queue/protocol';
 
-type State = 'idle' | 'processing' | 'agent' | 'accepted' | 'failed';
+type State = RowState;
 type Edits = ReturnType<typeof editsOf>;
 
 function scopeText(change: LocalDraft) {
@@ -26,12 +27,6 @@ function scopeText(change: LocalDraft) {
     + (change.scope.media ? ` · ${mediaLabel(change.scope.media)}` : '')
     + (change.scope.interaction === 'base' ? '' : ` · ${interactionLabel(change.scope.interaction).toLowerCase()}`)
     + (change.action ? ` · ${change.action.label}` : '');
-}
-
-/** The element of the changes, or the first element and how many more. */
-function labelOf(changes: readonly LocalDraft[]) {
-  const labels = [...new Set(changes.map(change => change.element.label))];
-  return labels.length > 1 ? `${labels[0]} and ${labels.length - 1} more` : labels[0] ?? 'Change';
 }
 
 const what = (change: LocalDraft) => change.style
@@ -95,8 +90,6 @@ function alternativeLabel(model: Board, option: TextOption, selected: readonly s
   }
 }
 
-type TextGroup = Edits['groups'][number];
-
 /** A text draft group: where the text is, how Save changes it, and the other ways to change it. */
 function textGroupView(h: Html.H<Message>, model: Board, group: TextGroup, editable: boolean) {
   return h.div.key(group.plan + group.after).class('text-group').attrs({ role: 'group', 'aria-label': `Text ${group.before}` }).children(
@@ -141,63 +134,6 @@ function editsRow(h: Html.H<Message>, model: Board, edits: Edits) {
   );
 }
 
-type AgentRow = {
-  key: string;
-  label: string;
-  changes: readonly LocalDraft[];
-  /** Unsent drafts: Send submits them. */
-  ids: readonly string[];
-  batch: BatchRecord | null;
-  /** A proposal from an agent: Send authorizes it. */
-  proposal: RequestRecord | null;
-  reason: string | null;
-  /** A text that needs an agent: its handling can still change to an exact edit. */
-  text: TextGroup | null;
-  /** The kind of request: it decides the agent (`agents.json`). */
-  kind: RequestKind;
-};
-
-function agentRows(model: Board, edits: Edits): AgentRow[] {
-  const queue = model.queue;
-  const requestOf = (batch: BatchRecord) => batch.kind === 'agent'
-    ? queue?.requests.find(request => request.id === batch.input.requests[0].id && request.revision === batch.input.requests[0].revision) ?? null
-    : null;
-  // A committed batch stays for a moment in its done state.
-  const open = (queue?.batches ?? []).filter(batch => batch.kind === 'agent' && batch.input.app === model.app
-    && (!closedBatchStatuses.includes(batch.status) || model.finished.includes(batch.id)));
-  const sent = open.map(batch => {
-    const changes = requestOf(batch)?.submission.changes ?? [];
-    return { key: batch.id, label: labelOf(changes), changes, ids: [], batch, proposal: null, reason: batch.reason, text: null,
-      kind: batch.kind === 'agent' ? batch.input.kind : 'note' as const };
-  });
-  const proposals = (queue?.requests ?? []).filter(request => request.submission.app === model.app && request.status === 'proposed')
-    .map(request => ({
-      key: request.id, label: labelOf(request.submission.changes), changes: request.submission.changes, ids: [],
-      batch: null, proposal: request, reason: 'An agent proposed this change.', text: null, kind: changeKind(request.submission.changes[0]),
-    }));
-  // The notes of one action (one group) are one row: Send, Remove, and Reveal apply to all of them.
-  const grouped = new Map<string, LocalDraft[]>();
-  for (const change of unsubmitted(model.changes, model.queue)) {
-    if (change.app !== model.app || changeKind(change) !== 'note') continue;
-    const key = change.group ?? change.id;
-    grouped.set(key, [...grouped.get(key) ?? [], change]);
-  }
-  const notes = [...grouped.values()].map(changes => ({
-    key: changes[0].id, label: labelOf(changes), changes, ids: changes.map(change => change.id), batch: null, proposal: null, reason: null, text: null,
-    kind: 'note' as const,
-  }));
-  const texts = edits.groups.filter(group => group.chosen?.handling === 'request').map(group => ({
-    key: group.plan + group.after, label: `Text ${group.before}`, changes: group.entries, ids: group.entries.map(change => change.id),
-    batch: null, proposal: null, reason: null, text: group, kind: 'text' as const,
-  }));
-  return [...sent, ...proposals, ...notes, ...texts];
-}
-
-const batchLabels: Record<BatchRecord['status'], string> = {
-  queued: 'waiting for the agent', claimed: 'agent working', candidate: 'ready to accept', blocked: 'blocked', accepting: 'committing',
-  prepared: 'not committed', integrated: 'committed', stale: 'main changed', failed: 'checks failed', rejected: 'withdrawn', withdrawn: 'withdrawn',
-};
-
 /** The agent that does a request of this kind, for example "claude-haiku-5-5 · effort low · quick procedure", or null. */
 export function agentOf(model: Board, kind: RequestKind) {
   const agent = model.queue?.agents?.[kind];
@@ -208,12 +144,8 @@ export function agentOf(model: Board, kind: RequestKind) {
 function agentRow(h: Html.H<Message>, model: Board, row: AgentRow) {
   const { batch } = row;
   const agent = agentOf(model, row.kind);
-  const status = batch?.status ?? null;
+  const { state, label, status, problem, done, committing } = rowStatus(model, row);
   const ref = batch ? { id: batch.id, revision: batch.revision } : null;
-  const problem = status === 'blocked' || status === 'failed' || status === 'stale';
-  const done = batch !== null && model.finished.includes(batch.id);
-  const committing = status === 'accepting' || status === 'prepared' || (batch !== null && model.accepting.includes(batch.id));
-  const state: State = !batch ? 'idle' : done ? 'accepted' : status === 'queued' || committing ? 'processing' : problem ? 'failed' : 'agent';
   const action = (kind: 'verify' | 'reject' | 'withdraw' | 'resubmit') => ref && !model.queueBusy
     ? Message.BatchAction({ action: kind, ref, candidate: kind === 'verify' ? batch!.candidate : null }) : null;
   const id = (part: string) => `agent:${row.key}:${part}`;
@@ -230,7 +162,7 @@ function agentRow(h: Html.H<Message>, model: Board, row: AgentRow) {
     : status === 'queued' ? stateIcon(h, model, id('state'), 'Waiting for the agent', LoaderCircle, 'processing')
     : status === 'claimed' ? stateIcon(h, model, id('state'), 'The agent is working', LoaderCircle, 'agent')
     : status === 'candidate' ? iconButton(h, model, id('state'), 'Accept and commit', Save, action('verify'))
-    : stateIcon(h, model, id('state'), `${batchLabels[status!]}: ${row.reason ?? ''}`.trim(), TriangleAlert, 'failed');
+    : stateIcon(h, model, id('state'), `${label}: ${row.reason ?? ''}`.trim(), TriangleAlert, 'failed');
   const remove = !batch
     ? row.proposal ? null : iconButton(h, model, id('remove'), 'Remove', X, Message.RemoveMany({ ids: [...row.ids] }))
     : iconButton(h, model, id('remove'), status === 'candidate' ? 'Withdraw: reject the result' : 'Withdraw',
@@ -241,7 +173,9 @@ function agentRow(h: Html.H<Message>, model: Board, row: AgentRow) {
   const compared = !model.map.open && model.compare?.ref.id === batch?.id && model.compare?.ref.revision === batch?.revision;
   return h.div.key(row.key).class('row').attrs({ role: 'group', 'aria-label': row.label, 'data-state': state }).children(
     h.details.children(
-      h.summary(row.label, ' ', h.span.class('status').children('· ' + (committing && !done ? 'committing' : status ? batchLabels[status] : row.proposal ? 'proposed' : 'not sent'))),
+      // The number is the row's pin on the Map.
+      h.summary(h.span.class('row-number').children(String(row.number)), row.label, ' ',
+        h.span.class('status').children('· ' + label)),
       row.text ? textGroupView(h, model, row.text, true) : changeList(h, row.changes),
       row.reason && h.p.class('reason').children(row.reason),
       agent && h.p.class('agent').children(`Agent: ${agent}`),
@@ -302,7 +236,7 @@ export function changesView(h: Html.H<Message>, model: Board) {
     role: 'status', 'aria-live': tone === 'error' ? 'assertive' : 'polite', 'data-tone': tone,
   }).children(text && icon(h, tone === 'error' ? TriangleAlert : tone === 'success' ? Check : Info, { size: 16 }), text);
   const edits = editsOf(model);
-  const rows = agentRows(model, edits);
+  const rows = agentRows(model, model.app, edits.groups.filter(group => group.chosen?.handling === 'request'));
   const showEdits = edits.entries.length > 0 || edits.running || edits.failed !== null || model.finished.includes('edits');
   return [h.section.class('changes').attr('aria-labelledby', 'changes-title').children(
     h.h2.id('changes-title').children('Changes', model.view === 'map' && h.span.class('count').children(` · ${appFor(model.app).name}`)),

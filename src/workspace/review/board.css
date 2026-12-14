@@ -136,6 +136,7 @@ label { display: inline-flex; gap: .35rem; align-items: center; }
 .changes .row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .5rem; align-items: start; padding: .4rem 0; border-top: 1px solid var(--line); }
 .changes .row > details, .queue-history > details { border: 0; padding: 0; }
 .changes .row summary { cursor: pointer; overflow-wrap: anywhere; margin: 0; padding-block: .4rem; }
+.changes .row-number { display: inline-grid; place-items: center; min-width: 1.4rem; height: 1.4rem; margin-inline-end: .4rem; padding-inline: .3rem; border-radius: .7rem; background: var(--ink); color: #fff; font-size: .75rem; font-variant-numeric: tabular-nums; }
 .panel summary:hover { color: #5540a0; }
 .changes .row summary .count, .changes .row summary .status { font-weight: 400; color: #6a5d86; }
 .changes .row details[open] { display: grid; gap: .5rem; }

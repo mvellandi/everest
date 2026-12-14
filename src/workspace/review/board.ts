@@ -671,27 +671,31 @@ export const ReviewBoard = Html.component({
       : $.evolve({ queueBusy: true, status: '', accepting: action === 'verify' ? [ref.id] : [] })
         .run(QueueCommand.make({ action: { type: `${action}Batch`, ref, candidate } })),
     ShowChanges: ($, { show }) => $.evolve({ showChanges: show }),
+    // A pin on the Map can reveal a change of the other app, so the change's own app decides, not the board's.
     Reveal: ($, { change }) => {
       const model = $.model;
       const token = model.requestToken + 1;
-      const action = currentAction(model.app, change.variant, change.action);
-      const request = { variant: change.variant, selector: change.element.selector, token, scroll: true, scope: change.scope, action, linkAll: false, more: [] };
+      const action = currentAction(change.app, change.variant, change.action);
+      // The recorded instance: a change for every instance has a selector that matches them all.
+      const selector = selectorFor(change.element, 'one');
+      const request = { variant: change.variant, selector, token, scroll: true, scope: change.scope, action, linkAll: false, more: [] };
       const width = Width.literals.find(width => width === change.viewport.width) ?? model.width;
-      const tile = showingMap(model) ? tileFor(model, change) : null;
-      const release = model.map.open && model.compare ? [CloseCandidate.make({})] : [];
+      const tile = showingMap(model) ? tileFor({ ...model, width }, change) : null;
       if (tile) {
         const opened = openPage({ ...model, width }, tile.key);
         // The declared step changes the page, so the page loads again when it closes.
-        const next = { ...opened, requestToken: token, request, map: { ...opened.map, used: action !== null } };
-        return $.set(next).run(updateLocation(next), ...release, ...keepNote(model, next));
+        const { model: next, commands } = moved(model, { ...opened, requestToken: token, request, map: { ...opened.map, used: action !== null } });
+        return $.set(next).run(...commands);
       }
       // Compare can show any route. A change on a page without a tile opens there.
-      const variants = appFor(model.app).groups.map(group => group.id)
-        .filter(id => id === change.variant || (model.view === 'compare' && model.variants.includes(id)));
-      const next = navigate({
-        ...clearSelection(closePage(model)), view: 'compare', variants, width, scenario: change.scenario ?? '', requestToken: token, request,
-      }, change.path, change.variant);
-      return $.set(next).run(updateLocation(next), ...release, ...keepNote(model, next));
+      const same = change.app === model.app;
+      const variants = appFor(change.app).groups.map(group => group.id)
+        .filter(id => id === change.variant || (same && model.view === 'compare' && model.variants.includes(id)));
+      const { model: next, commands } = moved(model, navigate({
+        ...clearSelection(closePage(model)), app: change.app, view: 'compare', variants, width, scenario: change.scenario ?? '',
+        requestToken: token, request,
+      }, change.path, change.variant));
+      return $.set(next).run(...commands);
     },
     Remove: ($, { id }) => {
       const planned = withPlans({ ...$.model, changes: $.model.changes.filter(change => change.id !== id) });

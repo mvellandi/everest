@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 // Story tests of the review board's queue flow: what a message does to the Model and which queue Commands it issues.
 // Nothing runs: each test settles the Commands by hand with the message the Command would give
 // (tests/unit/queue-commands.test.ts tests the Command bodies). The board's own Commands that only write the URL
@@ -8,7 +9,7 @@ import { Command, Component } from 'effect/ui';
 import { Story } from 'effect/ui/testing';
 import { ReviewBoard } from '../../src/workspace/review/board.ts';
 import { Message } from '../../src/workspace/review/board-message.ts';
-import { readBoard } from '../../src/workspace/review/board-state.ts';
+import { appFor, readBoard } from '../../src/workspace/review/board-state.ts';
 import type { LocalDraft } from '../../src/workspace/review/change-set.ts';
 import { CloseCandidate, OpenCandidate, QueueCommand } from '../../src/workspace/review/queue/board-command.ts';
 import type { BatchRecord, SubmittedChange, QueueView, RequestRecord } from '../../src/workspace/review/queue/protocol.ts';
@@ -142,4 +143,20 @@ it.effect('Verify names the candidate; when the batch is integrated, the compari
     expect(finished?.command.args).toEqual({ key: ref.id });
     s.resolve(issued(finished!), Message.RowFinished({ key: ref.id }));
     expect(s.model.finished).toEqual([]);
+  }));
+
+it.effect('Reveal selects the recorded instance, also of a change for every instance, in the app of the change', () =>
+  Effect.gen(function*() {
+    const s = opened(yield* Story.make(ReviewBoard, props), view());
+    // A change for every member card: its selector matches every card, so Reveal asks for the card that was selected.
+    const every: LocalDraft = { ...draft, scope: { ...draft.scope, instances: 'all' }, element: { ...draft.element, selector: '[data-review-id="member-card"]' } };
+    shareUrl(s.send(Message.Reveal({ change: every })));
+    expect(s.model.request).toMatchObject({ selector: '[data-review-id="member-card"][data-review-key="mina-rao"]', scope: { instances: 'all' } });
+
+    // A pin on the Map can reveal a change of the other app.
+    const variant = appFor('twitter').groups[0]!.id;
+    shareUrl(s.send(Message.Reveal({ change: { ...draft, app: 'twitter', variant, path: '/', routeId: null } })));
+    expect(s.model.app).toBe('twitter');
+    expect(s.model.request).toMatchObject({ variant });
+    s.expectNone();
   }));
