@@ -5,11 +5,11 @@ import { Schema } from 'effect';
 import { apps, twitterApp, variantFolder } from '../../src/workspace/apps.ts';
 import { experiences } from '../../src/workspace/experiences.dev.ts';
 import type { ExperienceManifest } from '../../src/workspace/manifest.ts';
-import type { Change } from '../../src/workspace/review/change-set.ts';
+import type { LocalDraft } from '../../src/workspace/review/change-set.ts';
 import { catalogOf } from '../../src/workspace/review/contract/catalog.ts';
 import { checkContract, type Files } from '../../src/workspace/review/contract/check.ts';
 import { snapshot, stateBudget, stateShare } from '../../src/workspace/review/queue/board-command.ts';
-import { Draft, appDirectory } from '../../src/workspace/review/queue/protocol.ts';
+import { SubmittedChange, appDirectory } from '../../src/workspace/review/queue/protocol.ts';
 import { baseCommit, styleSubmission } from '../support/queue-fixtures.ts';
 
 const disk: Files = {
@@ -66,12 +66,12 @@ test('a submitted change keeps the element, its source, and its state record wit
   const draft = styleSubmission.changes[0];
   const entries = [{ _tag: 'Mounted', instance: 1 }, { _tag: 'Update', instance: 1 }];
   const state = { session: 's', seq: 3, instance: 1, path: '/A[]', component: 'A', model: { open: true }, props: {}, entries };
-  const change = { ...draft, url: 'http://localhost:5173' + draft.url, sourceCommit: baseCommit, element: { ...draft.element, state } } as unknown as Change;
+  const change = { ...draft, url: 'http://localhost:5173' + draft.url, sourceCommit: baseCommit, element: { ...draft.element, state } } as unknown as LocalDraft;
   const submitted = snapshot(change, stateShare(1));
   expect(submitted?.element.state).toEqual(state);
   expect(submitted?.element.source).toEqual(draft.element.source);
   expect(submitted?.element.selector).toBe(draft.element.selector);
-  expect(Schema.decodeUnknownSync(Draft)(submitted).element.state).toEqual(state);
+  expect(Schema.decodeUnknownSync(SubmittedChange)(submitted).element.state).toEqual(state);
 
   // Too large with its entries: the record goes without them. Too large without them: no record.
   const size = (value: unknown) => JSON.stringify(value).length;

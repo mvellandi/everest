@@ -1,7 +1,7 @@
 import { Schema } from 'effect';
 import { experiences } from '../experiences.dev';
 import { StateAction, sameSteps, type PreviewGroup, type StateSteps } from '../manifest';
-import { Change, Scope, changeKind, textScope } from './change-set';
+import { LocalDraft, Scope, changeKind, textScope } from './change-set';
 import { Selection } from './preview-frame';
 import { sameElement, selectorFor } from './selection';
 import { QueueView, Reference, TextOption } from './queue/protocol';
@@ -93,7 +93,7 @@ export const Board = Schema.Struct({
   textPlans: Schema.Record(Schema.String, Schema.Struct({
     options: Schema.NullOr(Schema.Array(TextOption)), error: Schema.NullOr(Schema.String), choice: Schema.NullOr(Schema.String),
   })),
-  changes: Schema.Array(Change),
+  changes: Schema.Array(LocalDraft),
   showChanges: Schema.Boolean,
   note: Schema.String,
   status: Schema.Union([Schema.String, Schema.Struct({ tone: Schema.Literals(['success', 'error', 'info']), text: Schema.String })]),

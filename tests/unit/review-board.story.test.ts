@@ -9,16 +9,16 @@ import { Story } from 'effect/ui/testing';
 import { ReviewBoard } from '../../src/workspace/review/board.ts';
 import { Message } from '../../src/workspace/review/board-message.ts';
 import { readBoard } from '../../src/workspace/review/board-state.ts';
-import type { Change } from '../../src/workspace/review/change-set.ts';
+import type { LocalDraft } from '../../src/workspace/review/change-set.ts';
 import { CloseCandidate, OpenCandidate, QueueCommand } from '../../src/workspace/review/queue/board-command.ts';
-import type { BatchRecord, Draft, QueueView, RequestRecord } from '../../src/workspace/review/queue/protocol.ts';
+import type { BatchRecord, SubmittedChange, QueueView, RequestRecord } from '../../src/workspace/review/queue/protocol.ts';
 import { baseCommit, styleSubmission } from '../support/queue-fixtures.ts';
 
 const props = {
   base: 'http://localhost:5173/', initial: readBoard(new URL('http://localhost:5173/review/?app=club-web')), changes: [], openedCommit: null,
 };
 /** A style draft as the board stores it: it names the commit it was made on. */
-const draft: Draft = { ...styleSubmission.changes[0], sourceCommit: baseCommit };
+const draft: SubmittedChange = { ...styleSubmission.changes[0], sourceCommit: baseCommit };
 const request: RequestRecord = { id: 'request-1', revision: 1, submission: { ...styleSubmission, changes: [draft] }, status: 'sent' };
 const ref = { id: 'batch-1', revision: 1 };
 const candidate = 'd'.repeat(40);
@@ -51,7 +51,7 @@ const queueAction = (s: Cursor) =>
   (s.pending.find(p => p.command.name === QueueCommand.key)?.command.args as { readonly action: unknown } | undefined)?.action;
 
 /** The board after it opened and read the queue. `given` replaces what `init` produced, its Commands included. */
-const opened = (s: Cursor, queue: QueueView, changes: readonly Change[] = []) =>
+const opened = (s: Cursor, queue: QueueView, changes: readonly LocalDraft[] = []) =>
   s.given(model => ({ ...model, changes, queue, viewedCommit: queue.commit }));
 
 it.effect('opening reads the queue and writes the URL', () =>

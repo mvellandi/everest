@@ -10,7 +10,7 @@ import { icon } from '../../ui/icon';
 import { tip } from './controls/controls';
 import { appFor, type Board } from './board-state';
 import { Message } from './board-message';
-import { interactionLabel, mediaLabel, type Change } from './change-set';
+import { interactionLabel, mediaLabel, type LocalDraft } from './change-set';
 import { editsOf } from './edits';
 import { proposalForPage } from './map/pages';
 import { batchOfRequest, closedBatchStatuses, unsubmitted } from './queue/board-command';
@@ -19,7 +19,7 @@ import { changeKind, type BatchRecord, type RequestKind, type RequestRecord, typ
 type State = 'idle' | 'processing' | 'agent' | 'accepted' | 'failed';
 type Edits = ReturnType<typeof editsOf>;
 
-function scopeText(change: Change) {
+function scopeText(change: LocalDraft) {
   const every = change.element.reviewKey ? ` · every ${change.element.reviewId}` : change.element.similar ? ' · every similar element' : '';
   const classed = change.element.classed ? ` · every ${change.element.classed.split(' ').slice(1).join(' ')} on the page` : '';
   return (change.scope.instances === 'all' ? every : change.scope.instances === 'class' ? classed : '')
@@ -29,16 +29,16 @@ function scopeText(change: Change) {
 }
 
 /** The element of the changes, or the first element and how many more. */
-function labelOf(changes: readonly Change[]) {
+function labelOf(changes: readonly LocalDraft[]) {
   const labels = [...new Set(changes.map(change => change.element.label))];
   return labels.length > 1 ? `${labels[0]} and ${labels.length - 1} more` : labels[0] ?? 'Change';
 }
 
-const what = (change: Change) => change.style
+const what = (change: LocalDraft) => change.style
   ? `${change.style.property} ${change.style.before} → ${change.style.after}`
   : change.text ? `${change.text.before} → ${change.text.after}` : change.note ?? '';
 
-function changeList(h: Html.H<Message>, changes: readonly Change[], removable = false, losing: readonly string[] = []) {
+function changeList(h: Html.H<Message>, changes: readonly LocalDraft[], removable = false, losing: readonly string[] = []) {
   return h.ul.class('row-changes').children(changes.map(change => h.li.key(change.id).children(
     h.button.class('link').attr('type', 'button').on('click', Message.Reveal({ change })).children(change.element.label),
     h.span.class('where').children(h.code(change.path), scopeText(change)),
@@ -144,7 +144,7 @@ function editsRow(h: Html.H<Message>, model: Board, edits: Edits) {
 type AgentRow = {
   key: string;
   label: string;
-  changes: readonly Change[];
+  changes: readonly LocalDraft[];
   /** Unsent drafts: Send submits them. */
   ids: readonly string[];
   batch: BatchRecord | null;
@@ -176,7 +176,7 @@ function agentRows(model: Board, edits: Edits): AgentRow[] {
       batch: null, proposal: request, reason: 'An agent proposed this change.', text: null, kind: changeKind(request.submission.changes[0]),
     }));
   // The notes of one action (one group) are one row: Send, Remove, and Reveal apply to all of them.
-  const grouped = new Map<string, Change[]>();
+  const grouped = new Map<string, LocalDraft[]>();
   for (const change of unsubmitted(model.changes, model.queue)) {
     if (change.app !== model.app || changeKind(change) !== 'note') continue;
     const key = change.group ?? change.id;

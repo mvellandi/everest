@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { Schema } from 'effect';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { AppRef, appIdOf } from '../../src/workspace/apps.ts';
-import { Change } from '../../src/workspace/review/change-set.ts';
+import { LocalDraft } from '../../src/workspace/review/change-set.ts';
 import { appDirectory, decode, Submission } from '../../src/workspace/review/queue/protocol.ts';
 import { openQueue } from '../../src/workspace/review/queue/store.ts';
 import { styleSubmission } from '../support/queue-fixtures.ts';
@@ -36,7 +36,7 @@ describe('app ID', () => {
   });
 
   it('loads a local draft and decodes a request that has the app name', () => {
-    const draft = Schema.decodeUnknownSync(Change)(legacy.changes[0]);
+    const draft = Schema.decodeUnknownSync(LocalDraft)(legacy.changes[0]);
     expect(draft.app).toBe('club-web');
     const submission = decode(Submission, legacy);
     expect(submission.app).toBe('club-web');

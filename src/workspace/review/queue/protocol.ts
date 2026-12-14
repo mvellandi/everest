@@ -1,5 +1,5 @@
 import { Schema } from 'effect';
-import { Change, Theme, mediaOptions } from '../change-set.ts';
+import { LocalDraft, Theme, mediaOptions } from '../change-set.ts';
 import { AppRef, appById, appIdOf } from '../../apps.ts';
 import { editableProperties } from '../properties.ts';
 
@@ -16,12 +16,16 @@ export const Reference = Schema.Struct({ id: NonEmpty, revision: Revision });
  * and the batch decides the rest. `closed` is a request from before agent batches.
  */
 export const Phase = Schema.Literals(['proposed', 'queued', 'sent', 'withdrawn', 'superseded', 'closed']);
-export const Draft = Schema.Struct({
-  ...Change.fields,
+/**
+ * One change in a submission: the copy of a `LocalDraft` that the queue keeps and an agent reads (`snapshot` in
+ * queue/board-command.ts makes it).
+ */
+export const SubmittedChange = Schema.Struct({
+  ...LocalDraft.fields,
   theme: Theme,
   sourceCommit: Schema.optionalKey(Commit),
 });
-export type Draft = typeof Draft.Type;
+export type SubmittedChange = typeof SubmittedChange.Type;
 export const Submission = Schema.Struct({
   version: Schema.Literal(4),
   kind: Schema.Literal('review-change-set'),
@@ -33,7 +37,7 @@ export const Submission = Schema.Struct({
   scope: Schema.optionalKey(Schema.Literal('shared')),
   app: AppRef,
   variant: NonEmpty,
-  changes: Schema.Array(Draft).check(Schema.isMinLength(1)),
+  changes: Schema.Array(SubmittedChange).check(Schema.isMinLength(1)),
 });
 export type Submission = typeof Submission.Type;
 export const RequestRecord = Schema.Struct({ ...Reference.fields, submission: Submission, status: Phase });
@@ -41,7 +45,7 @@ export type RequestRecord = typeof RequestRecord.Type;
 /** The kind of a change decides the procedure and the model (agents.json): a note asks in words, else style, else text. */
 export const RequestKind = Schema.Literals(['text', 'style', 'note']);
 export type RequestKind = typeof RequestKind.Type;
-export const changeKind = (change: Pick<Draft, 'style' | 'note'>): RequestKind =>
+export const changeKind = (change: Pick<SubmittedChange, 'style' | 'note'>): RequestKind =>
   change.note?.trim() ? 'note' : change.style ? 'style' : 'text';
 /**
  * The app's folder under src/ for an app ID, from the app registry (src/workspace/apps.ts): "club-web" → "club-web",

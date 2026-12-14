@@ -85,7 +85,12 @@ export const Theme = Schema.Literals(['light', 'dark']);
  */
 export const TextChange = Schema.Struct({ before: Schema.String, after: Schema.String });
 
-export const Change = Schema.Struct({
+/**
+ * The board's own record of one change: a style edit, a text edit, or a note, kept in localStorage until it is saved or
+ * sent. Its submitted copy is a `SubmittedChange` (queue/protocol.ts): it has a theme and a source commit, a local path,
+ * and a state record within the queue's budget.
+ */
+export const LocalDraft = Schema.Struct({
   id: Schema.String,
   /** The app ID. A draft from before 2026-12-13 has the app's name; loading gives its ID (`AppRef`). */
   app: AppRef,
@@ -123,7 +128,7 @@ export const Change = Schema.Struct({
   group: NullableString.pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
   updatedAt: Schema.String,
 });
-export type Change = typeof Change.Type;
+export type LocalDraft = typeof LocalDraft.Type;
 
 export const mediaOptions = [
   { label: 'All widths', value: '' },
@@ -144,7 +149,7 @@ export const interactionLabel = (interaction: Interaction) =>
   interactionOptions.find(option => option.value === interaction)?.label ?? interaction;
 
 /** What a change edits: a CSS property, `#text`, or `#note`. */
-export const changeKind = (change: Pick<Change, 'style' | 'text'>) => change.style?.property ?? (change.text ? '#text' : '#note');
+export const changeKind = (change: Pick<LocalDraft, 'style' | 'text'>) => change.style?.property ?? (change.text ? '#text' : '#note');
 
 /** The scope of a text change. Text applies at every width and in every interaction state. */
 export const textScope = (scope: Scope): Scope => ({ ...scope, media: '', interaction: 'base' });
@@ -157,21 +162,21 @@ export const textScope = (scope: Scope): Scope => ({ ...scope, media: '', intera
  * - Text: the same, plus the page (`path`). A text draft shows on its own page only (`textDrafts`).
  * - Note: each note is its own draft.
  */
-export const changeKey = (change: Pick<Change, 'id' | 'app' | 'variant' | 'element' | 'scope' | 'style' | 'text' | 'path'>) =>
+export const changeKey = (change: Pick<LocalDraft, 'id' | 'app' | 'variant' | 'element' | 'scope' | 'style' | 'text' | 'path'>) =>
   [change.app, change.variant, change.element.selector, change.scope.media, change.scope.interaction, changeKind(change),
     ...(changeKind(change) === '#text' ? [change.path] : []),
     ...(changeKind(change) === '#note' ? [change.id] : [])].join('|');
 
 /** The text drafts that a variant's preview shows. */
-export function textDrafts(changes: readonly Change[], app: string, variant: string) {
+export function textDrafts(changes: readonly LocalDraft[], app: string, variant: string) {
   return changes
     .filter(change => change.text && change.app === app && change.variant === variant)
     .map(change => ({ selector: change.element.selector, path: change.path, text: change.text!.after }));
 }
 
 /** Text drafts with the same text and new value, across variants. The Changes section saves each group as one edit. */
-export function textGroups(changes: readonly Change[], app: string) {
-  const groups = new Map<string, Change[]>();
+export function textGroups(changes: readonly LocalDraft[], app: string) {
+  const groups = new Map<string, LocalDraft[]>();
   for (const change of changes) {
     if (!change.text || change.app !== app) continue;
     const key = JSON.stringify([change.text.before, change.text.after]);
@@ -187,14 +192,14 @@ export function textGroups(changes: readonly Change[], app: string) {
 export const planKey = (app: string, variants: readonly string[], before: string) => JSON.stringify([app, [...variants].sort(), before]);
 
 /** Replaces the change with the same element, scope (including the interaction state), and property, or appends a new change. */
-export function upsertChange(changes: readonly Change[], change: Change) {
+export function upsertChange(changes: readonly LocalDraft[], change: LocalDraft) {
   const key = changeKey(change);
   const index = changes.findIndex(entry => changeKey(entry) === key);
   if (index === -1) return [...changes, change];
   return changes.map((entry, position) => position === index ? { ...change, id: entry.id } : entry);
 }
 
-export function changesCss(changes: readonly Change[]) {
+export function changesCss(changes: readonly LocalDraft[]) {
   return changes
     .filter(change => change.style)
     .map(change => {
@@ -209,10 +214,10 @@ export function changesCss(changes: readonly Change[]) {
 
 const storageKey = 'review-board:changes';
 
-export function loadChanges(): readonly Change[] {
+export function loadChanges(): readonly LocalDraft[] {
   try {
     const value = JSON.parse(localStorage.getItem(storageKey) ?? '[]');
-    const changes = Schema.decodeUnknownSync(Schema.Array(Change))(value);
+    const changes = Schema.decodeUnknownSync(Schema.Array(LocalDraft))(value);
     return changes.map(change => ({
       ...change,
       element: {
@@ -225,6 +230,6 @@ export function loadChanges(): readonly Change[] {
   }
 }
 
-export function saveChanges(changes: readonly Change[]) {
+export function saveChanges(changes: readonly LocalDraft[]) {
   localStorage.setItem(storageKey, JSON.stringify(changes));
 }

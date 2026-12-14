@@ -1,6 +1,6 @@
 // Opens and closes a page of the Map on the board.
 import { appFor, clearSelection, type Board } from '../board-state';
-import type { Change } from '../change-set';
+import type { LocalDraft } from '../change-set';
 import type { BatchRecord, QueueView } from '../queue/protocol';
 import { fitted, layouts, tileOf } from './map-state';
 
@@ -52,5 +52,5 @@ export function openPage(model: Board, key: string): Board {
 }
 
 /** The tile that shows the page of a change. */
-export const tileFor = (model: Board, change: Change) => layouts[model.width].tiles.find(tile => tile.app === change.app
+export const tileFor = (model: Board, change: LocalDraft) => layouts[model.width].tiles.find(tile => tile.app === change.app
   && tile.id === change.variant && tile.path === change.path && tile.scenario === (change.scenario ?? '')) ?? null;

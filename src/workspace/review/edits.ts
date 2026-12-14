@@ -1,7 +1,7 @@
 // The Edits row: the reviewer's style and text drafts of the app, saved as one bundle without a Compare. A text that
 // no exact edit can change (handling `request`) goes to an agent as its own row instead.
 import { appFor, type Board } from './board-state';
-import { textGroups, type Change } from './change-set';
+import { textGroups, type LocalDraft } from './change-set';
 import { editBatchOf, unsubmitted } from './queue/board-command';
 import { styleProblem, validateEdits, type EditInput } from './queue/protocol';
 
@@ -20,7 +20,7 @@ export function editsOf(model: Board) {
   const groups = plannedTexts(model);
   const texts = groups.filter(group => group.chosen && group.chosen.handling !== 'request');
   const finding = groups.some(group => !group.planned || (group.planned.options === null && !group.planned.error));
-  const entries: Change[] = [...styles, ...texts.flatMap(group => group.entries)];
+  const entries: LocalDraft[] = [...styles, ...texts.flatMap(group => group.entries)];
   const batch = editBatchOf(model.queue, model.app);
   const running = model.saving || (batch !== null && ['queued', 'claimed', 'candidate', 'accepting', 'prepared'].includes(batch.status));
   const failed = !running && batch !== null && ['failed', 'blocked', 'stale'].includes(batch.status) ? batch : null;

@@ -3,15 +3,15 @@
 import { expect, it } from '@effect/vitest';
 import { Effect, Layer } from 'effect';
 import { afterEach, beforeEach, describe, vi } from 'vitest';
-import type { Change } from '../../src/workspace/review/change-set.ts';
+import type { LocalDraft } from '../../src/workspace/review/change-set.ts';
 import { CloseCandidate, OpenCandidate, PlanText, QueueCommand, queueCommands } from '../../src/workspace/review/queue/board-command.ts';
-import type { BatchRecord, Draft, QueueView, RequestRecord } from '../../src/workspace/review/queue/protocol.ts';
+import type { BatchRecord, SubmittedChange, QueueView, RequestRecord } from '../../src/workspace/review/queue/protocol.ts';
 import { fakeQueue } from '../support/fake-queue.ts';
 import { baseCommit, styleSubmission } from '../support/queue-fixtures.ts';
 
 /** A draft as the board sends it: a submitted draft names the commit it was made on. */
-const draft: Draft = { ...styleSubmission.changes[0], sourceCommit: baseCommit };
-const edited: Draft = { ...draft, updatedAt: '2026-12-02T10:00:00Z', style: { ...draft.style!, after: '32px' } };
+const draft: SubmittedChange = { ...styleSubmission.changes[0], sourceCommit: baseCommit };
+const edited: SubmittedChange = { ...draft, updatedAt: '2026-12-02T10:00:00Z', style: { ...draft.style!, after: '32px' } };
 const submission = { ...styleSubmission, changes: [draft] };
 const request: RequestRecord = { id: 'request-1', revision: 1, submission, status: 'queued' };
 /** Where the board keeps its drafts (`change-set.ts`). */
@@ -40,7 +40,7 @@ beforeEach(() => {
   });
 });
 afterEach(() => { vi.unstubAllGlobals(); });
-const storedDrafts = () => JSON.parse(storage.get(draftsKey) ?? '[]') as Change[];
+const storedDrafts = () => JSON.parse(storage.get(draftsKey) ?? '[]') as LocalDraft[];
 
 describe('QueueCommand', () => {
   it.effect('Send submits one request per variant with a content key, sends it to the agent, and reads the queue', () =>

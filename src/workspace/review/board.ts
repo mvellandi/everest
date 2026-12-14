@@ -10,7 +10,7 @@ import {
   type Selected,
 } from './board-state';
 import {
-  Change, changeKey, saveChanges, textGroups, textScope, upsertChange,
+  LocalDraft, changeKey, saveChanges, textGroups, textScope, upsertChange,
 } from './change-set';
 import { changesView } from './changes-view';
 import { comparePanes, variantFrames } from './compare-view';
@@ -67,14 +67,14 @@ const focusTools = () => HtmlCommand.focus(pageTools, () => Component.noop, { pr
 const focusTile = (key: string) => HtmlCommand.focus(tileButton.at(key), () => Component.noop, { preventScroll: true });
 
 const persist = Command.make('SaveReviewChanges', {
-  args: { changes: Schema.Array(Change), status: Schema.optionalKey(Schema.String) },
+  args: { changes: Schema.Array(LocalDraft), status: Schema.optionalKey(Schema.String) },
 }, ({ changes, status }) => Effect.try(() => saveChanges(changes)).pipe(Effect.match({
   onSuccess: () => Message.DraftsSaved({ status: status ?? '' }),
   onFailure: () => Message.DraftsFailed(),
 })));
 
 // The notes of one action to several elements share a group ID (Change `group`).
-const recordChanges = Command.make('RecordReviewChanges', { args: { changes: Schema.Array(Change), request: Schema.Boolean } }, ({ changes, request }) =>
+const recordChanges = Command.make('RecordReviewChanges', { args: { changes: Schema.Array(LocalDraft), request: Schema.Boolean } }, ({ changes, request }) =>
   Effect.sync(() => {
     const updatedAt = new Date().toISOString();
     const group = changes.filter(change => change.note).length > 1 ? crypto.randomUUID() : null;
@@ -85,12 +85,12 @@ const recordChanges = Command.make('RecordReviewChanges', { args: { changes: Sch
 );
 
 /** The queue sets for unsubmitted changes: one set per variant, or a status that explains why none can go. */
-function submissionOf(model: Board, entries: readonly Change[]) {
+function submissionOf(model: Board, entries: readonly LocalDraft[]) {
   const queue = model.queue!;
   if (entries.some(change => !snapshot(change))) return { status: 'A change has no source commit. Select its element again, then submit.', sets: [] };
   // One request per variant and kind (text, style, note), so that each request has one procedure and one write scope.
   // The changes of one request share its budget for state records.
-  const keyOf = (change: Change) => JSON.stringify([change.variant, changeKind(change)]);
+  const keyOf = (change: LocalDraft) => JSON.stringify([change.variant, changeKind(change)]);
   const keys = [...new Set(entries.map(keyOf))];
   const sets = keys.map(key => {
     const group = entries.filter(change => keyOf(change) === key);
@@ -265,7 +265,7 @@ function zoomed(model: Board, zoom: (current: number) => number): Board {
 const escaped = (model: Board) => model.selected || model.request || model.view === 'compare' ? clearSelection(model) : closePage(model);
 const played = (model: Board, play: boolean): Board => ({ ...model, map: { ...model.map, play, used: model.map.used || play } });
 
-function newChange(model: Board, target: Selected, change: Partial<Pick<Change, 'style' | 'text' | 'note'>>): Change {
+function newChange(model: Board, target: Selected, change: Partial<Pick<LocalDraft, 'style' | 'text' | 'note'>>): LocalDraft {
   const { identity, rules, routeId, path, url, scenario, viewport, theme, sourceCommit, text, source, state, variant, action } = target;
   return {
     id: '', updatedAt: '', app: model.app, variant,
@@ -289,7 +289,7 @@ export const ReviewBoard = Html.component({
   props: Schema.Struct({
     base: Schema.String,
     initial: Schema.Struct(locationFields),
-    changes: Schema.Array(Change),
+    changes: Schema.Array(LocalDraft),
     openedCommit: Schema.NullOr(Commit),
   }),
   model: Board,

@@ -1,7 +1,7 @@
 import { UiSchema } from 'effect/ui';
 import { Schema } from 'effect';
 import { Space, ViewId, Width } from './board-state';
-import { Change, Scope } from './change-set';
+import { LocalDraft, Scope } from './change-set';
 import { FrameEvent } from './preview-frame';
 import { CameraSchema } from './map/gestures';
 import { SizeSchema } from './map/map-state';
@@ -53,7 +53,7 @@ export const Message = UiSchema.TaggedEnum({
   NoteEdited: { note: Schema.String },
   NoteSaved: {},
   /** One change per selected variant. `request` submits the selected elements' changes after they are saved. */
-  ChangesCommitted: { changes: Schema.Array(Change), request: Schema.Boolean },
+  ChangesCommitted: { changes: Schema.Array(LocalDraft), request: Schema.Boolean },
   /** Saves the note, then submits every change to the selected element as one request. */
   RequestChange: {},
   /** The element's own text, edited in the Text field. One draft per selected variant. */
@@ -71,7 +71,7 @@ export const Message = UiSchema.TaggedEnum({
   /** Removes drafts by ID. */
   RemoveMany: { ids: Schema.Array(Schema.String) },
   ShowChanges: { show: Schema.Boolean },
-  Reveal: { change: Change },
+  Reveal: { change: LocalDraft },
   Remove: { id: Schema.String },
   AuthorizeProposal: { request: RequestRecord },
   QueueChanged: {},
@@ -79,7 +79,7 @@ export const Message = UiSchema.TaggedEnum({
   RowFinished: { key: Schema.String },
   WithdrawRequest: { ref: Reference },
   EditRequest: { request: RequestRecord },
-  RequestReopened: { changes: Schema.Array(Change) },
+  RequestReopened: { changes: Schema.Array(LocalDraft) },
   /** For a blocked agent batch: requests the shared change that it needs, as a note in the shared scope. */
   RequestSharedChange: { ref: Reference },
   BatchAction: { action: Schema.Literals(['verify', 'reject', 'withdraw', 'resubmit']), ref: Reference, candidate: Schema.NullOr(Schema.String) },

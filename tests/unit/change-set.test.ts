@@ -1,8 +1,8 @@
 import { Schema } from 'effect';
 import { expect, test } from 'vitest';
-import { Change, changeKey, changesCss, textDrafts, textGroups, upsertChange } from '../../src/workspace/review/change-set.ts';
+import { LocalDraft, changeKey, changesCss, textDrafts, textGroups, upsertChange } from '../../src/workspace/review/change-set.ts';
 
-const change = (interaction: Change['scope']['interaction'], after: string): Change => ({
+const change = (interaction: LocalDraft['scope']['interaction'], after: string): LocalDraft => ({
   id: interaction, updatedAt: '2026-12-02T10:00:00Z', app: 'club-web', variant: 'pocket-atlas', variantName: 'Pocket Atlas',
   routeId: 'home', path: '/', url: '/club-web/#/', scenario: null, viewport: { width: 390, height: 844 },
   element: {
@@ -15,12 +15,12 @@ const change = (interaction: Change['scope']['interaction'], after: string): Cha
 
 test('a change recorded before Save decodes with an empty rule', () => {
   const { element: { rule: _rule, ...element }, ...rest } = change('base', 'red');
-  expect(Schema.decodeUnknownSync(Change)({ ...rest, element }).element.rule).toBe('');
+  expect(Schema.decodeUnknownSync(LocalDraft)({ ...rest, element }).element.rule).toBe('');
 });
 
 test('a change recorded before interaction states decodes as a base change', () => {
   const { scope: { interaction: _interaction, ...scope }, ...rest } = change('base', 'red');
-  expect(Schema.decodeUnknownSync(Change)({ ...rest, scope }).scope.interaction).toBe('base');
+  expect(Schema.decodeUnknownSync(LocalDraft)({ ...rest, scope }).scope.interaction).toBe('base');
 });
 
 test('base and hover changes to one property are separate drafts', () => {
@@ -33,7 +33,7 @@ test('base and hover changes to one property are separate drafts', () => {
 test('a new value replaces a style draft, but each note on one element is its own draft', () => {
   const first = change('base', 'white');
   expect(upsertChange([first], { ...change('base', 'red'), id: 'other' })).toEqual([{ ...change('base', 'red'), id: 'base' }]);
-  const note = (id: string, text: string): Change => ({ ...first, id, style: null, note: text });
+  const note = (id: string, text: string): LocalDraft => ({ ...first, id, style: null, note: text });
   expect(upsertChange([note('a', 'Lighter.')], note('b', 'Bigger.'))).toEqual([note('a', 'Lighter.'), note('b', 'Bigger.')]);
 });
 
@@ -41,7 +41,7 @@ test('a text draft belongs to its page; a style draft with the same selector on 
   const style = change('base', 'red');
   const elsewhere = { ...change('base', 'blue'), id: 'elsewhere', routeId: 'book', path: '/book', url: '/club-web/#/book' };
   expect(upsertChange([style], elsewhere)).toEqual([{ ...elsewhere, id: 'base' }]);
-  const text = (id: string, path: string, after: string): Change =>
+  const text = (id: string, path: string, after: string): LocalDraft =>
     ({ ...style, id, path, style: null, text: { before: 'Explore the landscape', after } });
   const home = text('home', '/', 'Explore');
   const book = text('book', '/book', 'Read');
@@ -66,11 +66,11 @@ test('focus and pressed drafts style keyboard focus and the active state', () =>
 
 test('a change recorded before component states decodes without an action', () => {
   const { action: _action, ...rest } = change('base', 'red');
-  expect(Schema.decodeUnknownSync(Change)(rest).action).toBeNull();
+  expect(Schema.decodeUnknownSync(LocalDraft)(rest).action).toBeNull();
 });
 
 test('a preview shows only its variant text drafts; equal texts group across variants', () => {
-  const text = (variant: string, after: string): Change => ({
+  const text = (variant: string, after: string): LocalDraft => ({
     ...change('base', 'red'), id: variant + after, variant, style: null, text: { before: 'Session archive', after },
   });
   const changes = [text('pocket-atlas', 'Archive'), text('field-quest', 'Archive'), text('reading-room', 'Old')];

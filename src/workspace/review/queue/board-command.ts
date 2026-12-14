@@ -1,9 +1,9 @@
 import { Command } from 'effect/ui';
 import { Effect, Layer, Schema } from 'effect';
 import { Message } from '../board-message';
-import { loadChanges, saveChanges, type Change, type State } from '../change-set';
+import { loadChanges, saveChanges, type LocalDraft, type State } from '../change-set';
 import { ReviewQueue } from './client';
-import { BatchRecord, Commit, Draft, EditInput, QueueView, Reference, RequestRecord, type Submission } from './protocol';
+import { BatchRecord, Commit, SubmittedChange, EditInput, QueueView, Reference, RequestRecord, type Submission } from './protocol';
 
 const Action = Schema.Union([
   Schema.Struct({ type: Schema.Literal('history') }),
@@ -11,7 +11,7 @@ const Action = Schema.Union([
   Schema.Struct({
     type: Schema.Literal('submit'), baseCommit: Commit,
     /** One change set per variant. */
-    sets: Schema.Array(Schema.Struct({ changes: Schema.Array(Draft), existing: Schema.NullOr(RequestRecord) })),
+    sets: Schema.Array(Schema.Struct({ changes: Schema.Array(SubmittedChange), existing: Schema.NullOr(RequestRecord) })),
   }),
   Schema.Struct({ type: Schema.Literal('authorize'), request: RequestRecord }),
   Schema.Struct({ type: Schema.Literal('withdraw'), ref: Reference }),
@@ -53,7 +53,7 @@ export const stateShare = (count: number) => Math.min(stateCap, Math.floor(state
  * owning instance's Model and props, and replays the entries with `Story.fromLog`. The queue checks that the checkout
  * includes the draft's source commit.
  */
-export function snapshot(change: Change, budget = 0): Draft | null {
+export function snapshot(change: LocalDraft, budget = 0): SubmittedChange | null {
   if (!change.theme || !change.sourceCommit) return null;
   return {
     ...change, theme: change.theme, url: localPath(change.url),
@@ -62,15 +62,15 @@ export function snapshot(change: Change, budget = 0): Draft | null {
 }
 
 /** Tells whether a request holds the draft unchanged. The state record is evidence, so the comparison leaves it out. */
-function sameDraft(change: Change, recorded: Draft) {
+function sameDraft(change: LocalDraft, recorded: SubmittedChange) {
   if (change.id !== recorded.id || change.updatedAt !== recorded.updatedAt) return false;
   const candidate = snapshot(change);
   if (!candidate) return false;
-  const normalize = (draft: Draft) => Schema.decodeUnknownSync(Draft)({ ...draft, element: { ...draft.element, state: null } });
+  const normalize = (draft: SubmittedChange) => Schema.decodeUnknownSync(SubmittedChange)({ ...draft, element: { ...draft.element, state: null } });
   return JSON.stringify(normalize(candidate)) === JSON.stringify(normalize(recorded));
 }
 
-export function currentRequest(requests: readonly RequestRecord[], changes: readonly Draft[]) {
+export function currentRequest(requests: readonly RequestRecord[], changes: readonly SubmittedChange[]) {
   const first = changes[0];
   return requests.find(request => (request.status === 'queued' || request.status === 'sent') &&
     request.submission.app === first.app && request.submission.variant === first.variant &&
@@ -90,7 +90,7 @@ export function requestClosed(view: QueueView, request: RequestRecord) {
   return batch !== null && closedBatchStatuses.includes(batch.status);
 }
 
-function holds(request: RequestRecord, change: Change) {
+function holds(request: RequestRecord, change: LocalDraft) {
   return request.submission.app === change.app && request.submission.variant === change.variant &&
     request.submission.changes.some(saved => saved.id === change.id && saved.updatedAt === change.updatedAt);
 }
@@ -99,7 +99,7 @@ function holds(request: RequestRecord, change: Change) {
  * Drafts that are not in a request. A submitted draft stays with its request until the reviewer
  * edits it, or chooses Edit and resubmit on the request.
  */
-export function unsubmitted(changes: readonly Change[], queue: QueueView | null) {
+export function unsubmitted(changes: readonly LocalDraft[], queue: QueueView | null) {
   const held = queue?.requests.filter(request => request.status !== 'superseded') ?? [];
   return changes.filter(change => !held.some(request => holds(request, change)));
 }
@@ -107,12 +107,12 @@ export function unsubmitted(changes: readonly Change[], queue: QueueView | null)
 /** Statuses after which a batch no longer needs the reviewer. */
 export const closedBatchStatuses: readonly BatchRecord['status'][] = ['integrated', 'rejected', 'withdrawn'];
 
-const sameText = (edit: { app: string; variants: readonly string[]; before: string; after: string }, change: Change) =>
+const sameText = (edit: { app: string; variants: readonly string[]; before: string; after: string }, change: LocalDraft) =>
   Boolean(change.text) && change.app === edit.app && change.text!.before === edit.before && change.text!.after === edit.after &&
   edit.variants.includes(change.variant);
 
 /** Tells whether a draft is in this Save text or Edits batch. */
-export function inBatch(batch: BatchRecord, change: Change) {
+export function inBatch(batch: BatchRecord, change: LocalDraft) {
   if (batch.kind === 'text') return sameText(batch.input, change);
   if (batch.kind !== 'edit' || change.app !== batch.input.app) return false;
   return batch.input.styles.some(style => style.id === change.id && style.updatedAt === change.updatedAt) ||
@@ -124,7 +124,7 @@ export const editBatchOf = (view: QueueView | null, app: string) =>
   view?.batches.find(batch => batch.kind === 'edit' && batch.input.app === app) ?? null;
 
 /** Removes the stored drafts of closed requests and batches. Their records stay in the queue. */
-export function retireClosed(changes: readonly Change[], view: QueueView) {
+export function retireClosed(changes: readonly LocalDraft[], view: QueueView) {
   const closed = view.requests.filter(request => request.status !== 'superseded' && requestClosed(view, request));
   // A replaced or withdrawn Edits batch keeps its drafts: only a commit retires them.
   const batches = view.batches.filter(batch => batch.kind === 'edit' ? batch.status === 'integrated' : closedBatchStatuses.includes(batch.status));
