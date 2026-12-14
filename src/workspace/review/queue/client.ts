@@ -4,7 +4,7 @@ import { Context, Effect, Layer, Schema } from 'effect';
 import { Commit, OperationResult, queuePath, reviewCommitMeta, type Operation } from './protocol.ts';
 
 /** The queue refused an operation, could not be reached, or answered with data that does not decode. */
-export class QueueRequestError extends Schema.TaggedError<QueueRequestError>()('QueueRequestError', {
+export class QueueRequestError extends Schema.TaggedError<QueueRequestError, { readonly brand: unique symbol }>()('QueueRequestError', {
   message: Schema.String,
 }) {}
 

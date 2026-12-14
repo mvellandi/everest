@@ -96,7 +96,7 @@ export const Profile = Schema.Struct({
   posts: Schema.Array(Post),
 });
 
-export class FixtureError extends Schema.TaggedError<FixtureError>()('FixtureError', {
+export class FixtureError extends Schema.TaggedError<FixtureError, { readonly brand: unique symbol }>()('FixtureError', {
   fixture: Schema.String,
   message: Schema.String,
 }) {}

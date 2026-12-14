@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { expect, it } from '@effect/vitest';
 import { BrowserHost, Html } from 'effect/ui/html';
-import { Context, Effect, Layer, Schema } from 'effect';
+import { Context, Effect, Schema } from 'effect';
 
 const Label = Context.Service<{ readonly text: string }>('TestLabel');
 
@@ -22,7 +22,7 @@ it.effect('renders props provided by an Effect service and removes the view on d
     document.body.append(container);
     yield* Effect.scoped(Effect.gen(function* () {
       yield* BrowserHost.mountEffect(TestHeading, Label, container).pipe(
-        Effect.provide(Layer.succeed(Label, { text: 'Effect UI' })),
+        Effect.provideService(Label, { text: 'Effect UI' }),
       );
       expect(container.querySelector('h1')?.textContent).toBe('Effect UI');
     }));
