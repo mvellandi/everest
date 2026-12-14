@@ -56,10 +56,39 @@ test('the check reports declarations that a board operation would fail on', () =
     'null: Two named previews have the name club-web-a-home.',
     'a: The preview Home opens /missing, which has no route in A.',
     'stray: The folder src/club-web/variants/stray is not the source of a variant in the manifest.',
+    'null: The page club-web/index.html does not exist.',
     'a: No module in src/club-web/variants/a imports a stylesheet, so Save cannot add edits.css after it.',
     'b: The source src/club-web/b must be src/club-web/variants/b, the folder that Save and the queue use.',
     'null: C needs an ID and an entry, because Club Web has review support.',
   ]);
+});
+
+test('the check reports a review app page that the build or Save would miss', () => {
+  const [club] = apps;
+  const variant = (id: string) => ({ name: id, id, entry: `./club-web/?variant=${id}`, source: variantFolder(club, id), routeAt: () => 'home', links: [] });
+  const manifest: ExperienceManifest = { id: club.id, name: club.name, href: '.' + club.path, previews: [variant('a'), variant('b')] };
+  const text: Record<string, string> = {
+    'club-web/index.html': '<div id="root"></div>\n<script type="module" src="../src/club-web/entry.ts"></script>',
+    'src/club-web/entry.ts': 'void start();',
+    'vite.config.js': "input: { main: resolve(projectRoot, 'index.html') }",
+    'src/club-web/variants/a/variant.ts': "import './a.css';",
+    'src/club-web/variants/a/a.css': '.a .card { color: red; }',
+    'src/club-web/variants/b/variant.ts': "import './b.css';",
+    'src/club-web/variants/b/b.css': '[data-variant="b"] .card { color: red; }',
+  };
+  const tree: Record<string, string[]> = { 'src/club-web': ['variants'], 'src/club-web/variants': ['a', 'b'], 'src/club-web/variants/a': ['variant.ts', 'a.css'], 'src/club-web/variants/b': ['variant.ts', 'b.css'] };
+  const files: Files = { exists: path => path in tree || path in text, list: path => tree[path] ?? [], read: path => text[path] ?? '' };
+  const check = () => checkContract([club], [manifest], catalogOf([club], [manifest]), files).filter(issue => issue.level === 'error').map(issue => `${issue.variant}: ${issue.message}`);
+  // Variant a has its class, so Save's rules match without data-variant; variant b needs the attribute.
+  expect(check()).toEqual([
+    'null: The build does not include club-web/index.html: add it to build.rolldownOptions.input in vite.config.js.',
+    'b: No stylesheet in src/club-web/variants/b uses the class .b, so Save writes [data-variant="b"] rules, but the entry src/club-web/entry.ts does not set data-variant.',
+  ]);
+  text['vite.config.js'] = "input: { clubWeb: resolve(projectRoot, 'club-web/index.html') }";
+  text['src/club-web/entry.ts'] = 'applicationRoot().dataset.variant = variant.id;';
+  expect(check()).toEqual([]);
+  delete text['src/club-web/entry.ts'];
+  expect(check()).toEqual(['null: The entry src/club-web/entry.ts of club-web/index.html does not exist.']);
 });
 
 test('a submitted change keeps the element, its source, and its state record within the budget', () => {

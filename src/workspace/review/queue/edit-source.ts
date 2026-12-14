@@ -6,17 +6,17 @@ import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import postcss, { type Container } from 'postcss';
 import { QueueError, appDirectory, type StyleEdit } from './protocol.ts';
-import type { AppId } from '../../apps.ts';
+import { variantPrefix, type AppId } from '../../apps.ts';
 
 const pseudo: Record<StyleEdit['interaction'], string> = { base: '', hover: ':hover', focus: ':focus-visible', pressed: ':active' };
 const header = '/* Review board edits. Save on the board writes these rules (src/workspace/review/queue/edit-source.ts). */\n';
 const cssImport = /^import '\.\/([\w-]+)\.css';$/gm;
 
-/** The variant's prefix: its root class if its stylesheet uses one (`.field-quest`), else its `data-variant` attribute. */
+/** The variant's prefix (`variantPrefix`), from its own stylesheets. */
 function prefixOf(directory: string, variant: string) {
-  const own = readdirSync(directory).filter(name => name.endsWith('.css') && name !== 'edits.css')
-    .some(name => readFileSync(join(directory, name), 'utf8').includes(`.${variant}`));
-  return own ? `.${variant}` : `[data-variant="${variant}"]`;
+  const stylesheets = readdirSync(directory).filter(name => name.endsWith('.css') && name !== 'edits.css')
+    .map(name => readFileSync(join(directory, name), 'utf8'));
+  return variantPrefix(stylesheets, variant);
 }
 
 /** Adds `import './edits.css';` after the last stylesheet import of the variant's module. */

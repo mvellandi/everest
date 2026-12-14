@@ -1,6 +1,6 @@
 // The contract check: compares the app registry, the manifests, and the review catalog with the files. An error is a
 // declaration that a board operation would fail on. A note names an operation that a variant does not support.
-import { variantFolder, type AppRecord } from '../../apps';
+import { variantFolder, variantPrefix, type AppRecord } from '../../apps';
 import { previewName, type ExperienceManifest } from '../../manifest';
 import type { CatalogApp } from './catalog';
 
@@ -16,6 +16,8 @@ export interface Issue { level: 'error' | 'note'; app: string; variant: string |
 
 // The import that Save extends (edit-source.ts `importEdits`): a variant module imports its own stylesheet.
 const cssImport = /^import '\.\/[\w-]+\.css';$/m;
+// The script of an app page that starts the app.
+const moduleScript = /<script type="module" src="([^"]+)"><\/script>/;
 
 export function checkContract(registry: readonly AppRecord[], manifests: readonly ExperienceManifest[], catalog: readonly CatalogApp[], files: Files): Issue[] {
   const issues: Issue[] = [];
@@ -50,6 +52,21 @@ export function checkContract(registry: readonly AppRecord[], manifests: readonl
         error(app.name, folder, `The folder ${app.source}/variants/${folder} is not the source of a variant in the manifest.`);
       }
     }
+    // A review app is a page of its own: the development server serves it, and the build needs it as an input.
+    let entry: string | null = null;
+    if (app.support === 'review') {
+      const page = `${app.path.slice(1)}index.html`;
+      const script = files.exists(page) ? files.read(page).match(moduleScript)?.[1] : undefined;
+      if (!files.exists(page)) error(app.name, null, `The page ${page} does not exist.`);
+      else if (!script) error(app.name, null, `The page ${page} loads no module script.`);
+      else {
+        entry = new URL(script, `http://root/${page}`).pathname.slice(1);
+        if (!files.exists(entry)) error(app.name, null, `The entry ${entry} of ${page} does not exist.`);
+      }
+      if (files.exists(page) && !files.read('vite.config.js').includes(`'${page}'`)) {
+        error(app.name, null, `The build does not include ${page}: add it to build.rolldownOptions.input in vite.config.js.`);
+      }
+    }
     for (const variant of app.variants) {
       if (app.support === 'view') {
         if (variant.id || variant.entry || variant.source) error(app.name, variant.id, `${app.name} is view-only, but ${variant.name} declares a variant ID, entry, or source.`);
@@ -69,10 +86,19 @@ export function checkContract(registry: readonly AppRecord[], manifests: readonl
         error(app.name, variant.id, `The source ${variant.source} must be ${variantFolder(app, variant.id!)}, the folder that Save and the queue use.`);
         continue;
       }
-      const modules = files.list(variant.source).filter(name => name.endsWith('.ts'));
-      if (!files.exists(variant.source)) error(app.name, variant.id, `The source folder ${variant.source} does not exist.`);
-      else if (!modules.some(name => cssImport.test(files.read(`${variant.source}/${name}`)))) {
+      if (!files.exists(variant.source)) {
+        error(app.name, variant.id, `The source folder ${variant.source} does not exist.`);
+        continue;
+      }
+      const names = files.list(variant.source);
+      if (!names.some(name => name.endsWith('.ts') && cssImport.test(files.read(`${variant.source}/${name}`)))) {
         error(app.name, variant.id, `No module in ${variant.source} imports a stylesheet, so Save cannot add edits.css after it.`);
+      }
+      // Save's rules match only if the page has the prefix: the variant's root class, or the root's data-variant.
+      const stylesheets = names.filter(name => name.endsWith('.css') && name !== 'edits.css').map(name => files.read(`${variant.source}/${name}`));
+      const prefix = variantPrefix(stylesheets, variant.id!);
+      if (entry && files.exists(entry) && prefix.startsWith('[') && !/dataset\.variant|data-variant/.test(files.read(entry))) {
+        error(app.name, variant.id, `No stylesheet in ${variant.source} uses the class .${variant.id}, so Save writes ${prefix} rules, but the entry ${entry} does not set data-variant.`);
       }
     }
   }

@@ -57,3 +57,10 @@ export const AppRef = Text.pipe(Schema.decodeTo(AppId, {
 
 /** The folder of a variant's own files. Save writes its `edits.css` there; an agent's variant scope is this folder. */
 export const variantFolder = (app: AppRecord, variant: string) => `${app.source}/variants/${variant}`;
+
+/**
+ * The prefix of Save's rules for a variant: its root class when one of its stylesheets uses it (`.live-desk`), else its
+ * `data-variant` attribute, which the app's entry must then set on the root (`applicationRoot().dataset.variant`).
+ */
+export const variantPrefix = (stylesheets: readonly string[], variant: string) =>
+  stylesheets.some(text => text.includes(`.${variant}`)) ? `.${variant}` : `[data-variant="${variant}"]`;
