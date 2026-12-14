@@ -17,7 +17,7 @@ import type {} from '../bridge.dev';
 const frameStyle = `
 .dev-switcher, iframe[data-effect-ui-devtools] { display: none !important; }
 [data-review-hover] { outline: 2px dashed #e4572e !important; outline-offset: 2px; }
-#review-pick { position: fixed; inset: 0; z-index: 2147483647; cursor: crosshair; }
+#review-pick { position: fixed; inset: 0; z-index: 2147483647; cursor: crosshair; width: auto; height: auto; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; overflow: visible; background: transparent; }
 #review-pick[data-mode="add"] { cursor: copy; }
 #review-pick[data-mode="remove"] { cursor: pointer; }
 #review-pick[data-mode="none"] { cursor: not-allowed; }
@@ -627,8 +627,18 @@ function connect(frame: HTMLIFrameElement, initial: typeof FrameConfig.Type, emi
     win.addEventListener('hashchange', follow, { signal });
     // While picking, a transparent layer takes the pointer. The page never sees hover, active or focus,
     // so the inspector reads the element's normal state. elementFromPoint finds the element under the layer.
+    // The layer is a manual popover, so it also covers a Kit Dialog, which shows in the top layer. Kit treats a press
+    // in another popover as a press in another layer, so picking in an open dialog does not close the dialog.
     const layer = doc.createElement('div');
     layer.id = 'review-pick';
+    layer.popover = 'manual';
+    /** Shows the layer in the top layer, above every popover that opened before it. */
+    const raise = () => {
+      const open = layer.matches(':popover-open');
+      if (open && ![...doc.querySelectorAll(':popover-open')].some(node => node !== layer && !layer.contains(node))) return;
+      if (open) layer.hidePopover();
+      layer.showPopover();
+    };
     const under = (event: MouseEvent) => {
       layer.style.pointerEvents = 'none';
       const node = doc.elementFromPoint(event.clientX, event.clientY);
@@ -670,6 +680,7 @@ function connect(frame: HTMLIFrameElement, initial: typeof FrameConfig.Type, emi
       layer.dataset.mode = mode;
       layer.title = layerTitles[mode];
       if (!layer.isConnected) doc.documentElement.append(layer);
+      raise();
     };
 
     const observer = new MutationObserver(() => {

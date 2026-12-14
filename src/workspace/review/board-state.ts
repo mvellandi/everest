@@ -1,6 +1,6 @@
 import { Schema } from 'effect';
 import { experiences } from '../experiences.dev';
-import { StateAction, type PreviewGroup, type StateStep } from '../manifest';
+import { StateAction, sameStep, type PreviewGroup, type StateStep } from '../manifest';
 import { Change, Scope, changeKind, textScope } from './change-set';
 import { Selection } from './preview-frame';
 import { sameElement, selectorFor } from './selection';
@@ -206,7 +206,7 @@ export const interactionsOf = (selected: Selected) => ['base' as const, ...selec
 export function actionFor(app: string, variant: string, context: StateStep | null) {
   if (!context) return null;
   const actions = appFor(app).groups.find(group => group.id === variant)?.actions ?? [];
-  return actions.find(action => action.step.list === context.list && action.step.tab === context.tab) ?? null;
+  return actions.find(action => sameStep(action.step, context)) ?? null;
 }
 
 /** The variant's current declaration of a recorded action. A label edit renames the step but keeps the ID. */

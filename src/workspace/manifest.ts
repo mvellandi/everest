@@ -3,11 +3,26 @@ import type { AppId } from './apps';
 
 /**
  * One step that puts a component in a state, written with accessible roles and names, as a user and a
- * Playwright test find the controls. `SelectTab` activates the tab named `tab` in the tab list named `list`.
- * Its expected result: the tab is selected and the panel that it controls is visible.
+ * Playwright test find the controls.
+ * - `SelectTab` activates the tab named `tab` in the tab list named `list`. Its expected result: the tab is selected
+ *   and the panel that it controls is visible.
+ * - `OpenDialog` presses the button named `trigger`, which opens a dialog (`aria-haspopup="dialog"`). Its expected
+ *   result: the dialog named `dialog` is open and visible.
  */
-export const StateStep = Schema.TaggedStruct('SelectTab', { list: Schema.String, tab: Schema.String });
+export const StateStep = Schema.Union([
+  Schema.TaggedStruct('SelectTab', { list: Schema.String, tab: Schema.String }),
+  Schema.TaggedStruct('OpenDialog', { trigger: Schema.String, dialog: Schema.String }),
+]);
 export type StateStep = typeof StateStep.Type;
+
+/** Tells whether two steps open the same state. */
+export const sameStep = (a: StateStep, b: StateStep) =>
+  a._tag === 'SelectTab' ? b._tag === 'SelectTab' && a.list === b.list && a.tab === b.tab
+    : b._tag === 'OpenDialog' && a.trigger === b.trigger && a.dialog === b.dialog;
+
+/** The step in words, for the board: "the Archive tab of Program states", "the Where to next? dialog". */
+export const stepText = (step: StateStep) =>
+  step._tag === 'SelectTab' ? `the ${step.tab} tab of ${step.list}` : `the ${step.dialog} dialog`;
 
 /**
  * A declared component state. The review board records it on a change to an element that exists only in

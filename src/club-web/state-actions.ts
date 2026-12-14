@@ -13,3 +13,16 @@ export const programActions = (copy: Copy): readonly StateAction[] => programTab
 export const routeActions: Partial<Record<string, (copy: Copy) => readonly StateAction[]>> = {
   live: programActions,
 };
+
+/**
+ * States of the site chrome, by variant: each variant draws its own chrome. Pocket Atlas opens its navigation in a
+ * Kit Dialog (src/club-web/site-chrome.ts, phone widths). Field Quest shows its links at every width, and the
+ * Reading Room has its own header, so neither has the menu.
+ */
+const siteMenu: StateAction = {
+  id: 'site.menu', label: 'Navigation menu', step: { _tag: 'OpenDialog', trigger: 'Open navigation', dialog: 'Where to next?' },
+};
+
+export const variantActions: Partial<Record<string, readonly StateAction[]>> = {
+  'pocket-atlas': [siteMenu],
+};

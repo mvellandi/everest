@@ -5,7 +5,7 @@ import { type FrameLocator, type Page } from '@playwright/test';
 import type { Operation, QueueView, RequestRecord } from '../../src/workspace/review/queue/protocol';
 import { sendQueueOperation } from '../../src/workspace/review/queue/client';
 import { MemberCard } from '../../src/ui/content';
-import { programActions as actionsFor } from '../../src/club-web/state-actions';
+import { programActions as actionsFor, variantActions } from '../../src/club-web/state-actions';
 import { defaultCopy, programTabs } from '../../src/pages/copy';
 import { expect, test, waitForSettled } from '../support/browser';
 import { paddingTop } from '../support/inspector';
@@ -750,11 +750,56 @@ test('an element in the Archive tab records its declared state, reopens it, and 
 test('an agent can repeat a declared state step on the plain preview with accessible roles', async ({ page }) => {
   await page.goto('/club-web/#/live');
   const { step } = programActions.find(action => action.id === 'program.archive')!;
+  if (step._tag !== 'SelectTab') throw new Error('The Archive state is a tab.');
   const tab = page.getByRole('tablist', { name: step.list }).getByRole('tab', { name: step.tab });
   await tab.click();
   await waitForSettled(page);
   await expect(tab).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByRole('tabpanel', { name: step.tab }).getByRole('heading', { level: 2 }).first()).toBeVisible();
+});
+
+test('an element in the navigation menu records the Dialog state, and opening the change opens the menu first', async ({ page }) => {
+  await page.goto(board + '&path=/');
+  const atlas = frame(page, 'Pocket Atlas');
+  const menu = atlas.getByRole('dialog', { name: 'Where to next?' });
+  const inspector = page.getByRole('region', { name: 'Inspector' });
+  const shownIn = inspector.locator('.component-state');
+  const title = menu.getByRole('heading', { name: 'Where to next?' });
+
+  // The reviewer opens the menu in the preview, then selects its title.
+  await atlas.getByRole('button', { name: 'Open navigation' }).click();
+  await expect(menu).toBeVisible();
+  await page.getByRole('button', { name: 'Select element' }).click();
+  await title.click({ force: true });
+  await waitForSettled(page);
+  await expect(shownIn).toHaveText('Shows in Navigation menu');
+  await inspector.getByLabel('Text color', { exact: true }).fill('#ff0000');
+  await waitForSettled(page);
+  const color = () => title.evaluate(node => getComputedStyle(node).color);
+  await expect.poll(color).toBe('rgb(255, 0, 0)');
+  const drafts = await edits(page, 'Pocket Atlas');
+  await expect(drafts.locator('li')).toContainText('Navigation menu');
+
+  // A new board session starts with the menu closed. Opening the change opens the menu before it selects the title.
+  await page.reload();
+  await waitForSettled(page);
+  await expect(menu).toHaveCount(0);
+  await (await edits(page, 'Pocket Atlas')).locator('li').getByRole('button').first().click();
+  await waitForSettled(page);
+  await expect(menu).toBeVisible();
+  await expect(shownIn).toHaveText('Shows in Navigation menu');
+  await expect.poll(color).toBe('rgb(255, 0, 0)');
+  const [stored] = await page.evaluate(() => JSON.parse(localStorage.getItem('review-board:changes')!));
+  expect(stored.action).toEqual(variantActions['pocket-atlas']![0]);
+});
+
+test('an agent can repeat the Dialog step on the plain preview with accessible roles', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/club-web/#/');
+  const { step } = variantActions['pocket-atlas']![0];
+  if (step._tag !== 'OpenDialog') throw new Error('The menu state is a dialog.');
+  await page.getByRole('button', { name: step.trigger }).click();
+  await expect(page.getByRole('dialog', { name: step.dialog })).toBeVisible();
 });
 
 test('Request change saves the note and sends it at once; value edits stay in Edits', async ({ page, baseURL }) => {
