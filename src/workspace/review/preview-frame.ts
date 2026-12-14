@@ -102,6 +102,24 @@ const Request = Schema.Struct({
   /** The component state to open before the element is selected. */
   action: Schema.NullOr(StateAction),
 });
+/** A note's element on a closed Map tile (private plans: product/note-pins.md). */
+const Pin = Schema.Struct({
+  key: Schema.String,
+  /** The recorded instance: `selectorFor(element, 'one')`. */
+  selector: Schema.String,
+  /** The recorded component state. The frame checks it, but never opens it. */
+  steps: Schema.NullOr(StateSteps),
+});
+/**
+ * Where a pin's element is: its top right corner in the frame's viewport pixels, or why it does not show. `state`:
+ * the recorded state is not open, or the element is not visible. `missing`: the page has no such element.
+ */
+export const PinPlace = Schema.Union([
+  Schema.Struct({ key: Schema.String, x: Schema.Finite, y: Schema.Finite }),
+  Schema.Struct({ key: Schema.String, hidden: Schema.Literals(['state', 'missing']) }),
+]);
+export type PinPlace = typeof PinPlace.Type;
+
 export const FrameConfig = Schema.Struct({
   path: Schema.NullOr(Schema.String),
   css: Schema.String,
@@ -130,10 +148,12 @@ export const FrameConfig = Schema.Struct({
   request: Schema.NullOr(Request),
   /** This variant's style drafts. The frame checks that each shows in the form that Save writes (`SaveChecked`). */
   saves: Schema.Array(SaveDraft),
+  /** The note elements to place. A frame without pins measures nothing. */
+  pins: Schema.Array(Pin),
 });
 /** A page to look at: no drafts, selection, or navigation. */
 export const viewConfig: typeof FrameConfig.Type = {
-  path: null, css: '', texts: [], picking: false, link: null, selected: null, element: null, added: [], selectedAdditional: false, selectedPath: null, forced: null, request: null, saves: [],
+  path: null, css: '', texts: [], picking: false, link: null, selected: null, element: null, added: [], selectedAdditional: false, selectedPath: null, forced: null, request: null, saves: [], pins: [],
 };
 export const FrameEvent = UiSchema.TaggedEnum({
   Navigated: { path: Schema.String },
@@ -156,6 +176,8 @@ export const FrameEvent = UiSchema.TaggedEnum({
   Measured: { selector: Schema.String, live: LiveSize, parent: Schema.NullOr(ParentLayout) },
   /** The drafts that the frame checked on its page (FrameConfig `saves`), and those that would not show after Save. */
   SaveChecked: { checked: Schema.Array(Schema.String), failing: Schema.Array(Schema.String) },
+  /** The places of the config's pins. Sent after a change, and once after the frame connects. */
+  PinsPlaced: { pins: Schema.Array(PinPlace) },
 });
 
 function upsertStyle(doc: Document, id: string, css: string) {
@@ -571,6 +593,28 @@ function connect(frame: HTMLIFrameElement, initial: typeof FrameConfig.Type, emi
         emit(FrameEvent.SaveChecked(result));
       }, 150);
     };
+    // One measurement per burst of changes, in frames with pins only. A frame with 23 neighbors must stay cheap.
+    let pinTimer: number | undefined;
+    let sentPins: string | undefined;
+    const placePins = () => {
+      pinTimer = undefined;
+      const places = config.pins.map((pin): PinPlace => {
+        if (pin.steps && pendingStep(doc, pin.steps) >= 0) return { key: pin.key, hidden: 'state' };
+        const node = doc.querySelector(pin.selector);
+        if (!node) return { key: pin.key, hidden: 'missing' };
+        const box = node.getBoundingClientRect();
+        if (!box.width && !box.height || !node.checkVisibility()) return { key: pin.key, hidden: 'state' };
+        return { key: pin.key, x: Math.round(box.right), y: Math.round(box.top) };
+      });
+      const key = JSON.stringify(places);
+      if (key === sentPins) return;
+      sentPins = key;
+      emit(FrameEvent.PinsPlaced({ pins: places }));
+    };
+    const schedulePins = () => {
+      if (!config.pins.length && (sentPins === undefined || sentPins === '[]')) return;
+      if (pinTimer === undefined) pinTimer = window.setTimeout(placePins, 50);
+    };
     let previousForced: string | undefined;
     apply = () => {
       ensureStateTwins(doc);
@@ -601,6 +645,7 @@ function connect(frame: HTMLIFrameElement, initial: typeof FrameConfig.Type, emi
       }
       requestSelection();
       checkLink();
+      schedulePins();
     };
 
     doc.addEventListener('keydown', event => {
@@ -702,8 +747,16 @@ function connect(frame: HTMLIFrameElement, initial: typeof FrameConfig.Type, emi
       showDrafts();
       checkLink();
       scheduleSaveCheck();
+      schedulePins();
     });
     observer.observe(doc.body, { childList: true, subtree: true, characterData: true });
+    // A pin also moves after a change of class, style, or an open state, after an image or a font loads, and after a scroll.
+    const pinObserver = new MutationObserver(schedulePins);
+    pinObserver.observe(doc.body, { attributes: true, subtree: true, attributeFilter: ['class', 'style', 'hidden', 'open', 'aria-selected', 'aria-expanded'] });
+    // An image load can move the elements below it. A load event does not bubble, so listen in the capture phase.
+    doc.addEventListener('load', schedulePins, { capture: true, signal });
+    win.addEventListener('scroll', schedulePins, { signal, passive: true });
+    void doc.fonts.ready.then(schedulePins);
     // A Vite hot update replaces a style sheet and drops its twin rules. It can also change the selected element's
     // source values, so the inspector reads them again. The board's own style elements (id `review-…`) do not count.
     let restyleTimer: number | undefined;
@@ -720,6 +773,7 @@ function connect(frame: HTMLIFrameElement, initial: typeof FrameConfig.Type, emi
     };
     const styles = new MutationObserver(records => {
       ensureStateTwins(doc);
+      schedulePins();
       if (!records.some(fromSource)) return;
       window.clearTimeout(restyleTimer);
       restyleTimer = window.setTimeout(() => restyle(20), 50);
@@ -729,7 +783,9 @@ function connect(frame: HTMLIFrameElement, initial: typeof FrameConfig.Type, emi
       listeners.abort();
       layer.remove();
       observer.disconnect();
+      pinObserver.disconnect();
       styles.disconnect();
+      window.clearTimeout(pinTimer);
       window.clearTimeout(timer);
       window.clearTimeout(restyleTimer);
       window.clearTimeout(saveTimer);

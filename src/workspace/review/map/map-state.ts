@@ -3,6 +3,7 @@
 // same variant.
 import { Schema } from 'effect';
 import { experiences } from '../../experiences.dev';
+import { PinPlace } from '../preview-frame';
 import { CameraSchema } from './gestures';
 import { fit, layoutOf, type Box } from './layout';
 
@@ -33,13 +34,21 @@ export const MapState = Schema.Struct({
   used: Schema.Boolean,
   /** How often each tile's page was loaded again. */
   reloads: Schema.Record(Schema.String, Schema.Int),
+  /**
+   * The note pin places that each closed tile's frame reported, with the key of that frame (`frameKey`). A place
+   * counts only while its frame is the tile's current frame, so a report from another width or load never moves a pin.
+   */
+  pins: Schema.Record(Schema.String, Schema.Struct({ frame: Schema.String, places: Schema.Array(PinPlace) })),
 });
 export type MapState = typeof MapState.Type;
 
 export const closedMap: MapState = {
-  camera: null, size: null, current: null, open: null, returnTo: null, play: false, used: false, reloads: {},
+  camera: null, size: null, current: null, open: null, returnTo: null, play: false, used: false, reloads: {}, pins: {},
 };
 
 /** The camera that fits the box, up to a page zoom of 100 %. Null before the first measurement. */
 export const fitted = ({ size }: MapState, width: PageWidth, box: Box) => size && fit(box, size, 1 / scaleOf(width));
 export const fittedAll = ({ size }: MapState, width: PageWidth) => size && fit(layouts[width].bounds, size);
+
+/** The key of a tile's frame: a new width or a reload makes a new frame. */
+export const frameKey = (key: string, width: PageWidth, reloads: Readonly<Record<string, number>>) => `${key}:${width}:${reloads[key] ?? 0}`;

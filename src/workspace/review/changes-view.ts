@@ -11,7 +11,7 @@ import { tip } from './controls/controls';
 import { appFor, type Board } from './board-state';
 import { Message } from './board-message';
 import { interactionLabel, mediaLabel, type LocalDraft } from './change-set';
-import { agentRows, batchLabels, rowStatus, type AgentRow, type RowState } from './agent-rows';
+import { agentRows, batchLabels, changeSummary, rowStatus, type AgentRow, type RowState } from './agent-rows';
 import { editsOf, type TextGroup } from './edits';
 import { proposalForPage } from './map/pages';
 import { batchOfRequest, closedBatchStatuses } from './queue/board-command';
@@ -29,15 +29,12 @@ function scopeText(change: LocalDraft) {
     + (change.action ? ` · ${change.action.label}` : '');
 }
 
-const what = (change: LocalDraft) => change.style
-  ? `${change.style.property} ${change.style.before} → ${change.style.after}`
-  : change.text ? `${change.text.before} → ${change.text.after}` : change.note ?? '';
 
 function changeList(h: Html.H<Message>, changes: readonly LocalDraft[], removable = false, losing: readonly string[] = []) {
   return h.ul.class('row-changes').children(changes.map(change => h.li.key(change.id).children(
     h.button.class('link').attr('type', 'button').on('click', Message.Reveal({ change })).children(change.element.label),
     h.span.class('where').children(h.code(change.path), scopeText(change)),
-    h.span.class('what').children(what(change)),
+    h.span.class('what').children(changeSummary(change)),
     losing.includes(change.id) && h.span.class('warning').children('Does not show after Save: a stronger rule wins.'),
     removable && h.button.class('remove').attrs({ type: 'button', 'aria-label': `Remove change to ${change.element.label}` })
       .on('click', Message.Remove({ id: change.id })).children('✕'),
@@ -171,7 +168,9 @@ function agentRow(h: Html.H<Message>, model: Board, row: AgentRow) {
   const live = status === 'claimed';
   const comparable = live || (batch?.candidate != null && (status === 'candidate' || problem));
   const compared = !model.map.open && model.compare?.ref.id === batch?.id && model.compare?.ref.revision === batch?.revision;
-  return h.div.key(row.key).class('row').attrs({ role: 'group', 'aria-label': row.label, 'data-state': state }).children(
+  return h.div.key(row.key).class('row').attrs({
+    role: 'group', 'aria-label': row.label, 'data-state': state, 'data-pinned': model.pinned === row.key ? '' : undefined,
+  }).children(
     h.details.children(
       // The number is the row's pin on the Map.
       h.summary(h.span.class('row-number').children(String(row.number)), row.label, ' ',

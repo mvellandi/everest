@@ -19,6 +19,7 @@ The review board shows every page on one map, edits a page in place, compares it
 6. The panel shows the changes of one app and names it. The **App** choice, an app name on the map, and an open page set it.
 7. A closed tile shows the drafts that were made on its own route. After **Save**, every tile shows the committed result.
 8. A change in **Changes** opens its tile. A change on a page without a tile opens in Compare.
+9. **Note pins.** Each open agent row (a note, a proposal, or a sent batch) shows as a numbered pin on the closed tile of its exact page, at the top right corner of its element. The number is the row's number in **Changes**. Shape and mark show the state: a ring when not sent, `…` while it waits or the agent works, `✓` when ready to accept, `!` for a problem. A pin opens its page, selects its element, and marks its row in **Changes** until the page closes. The pins of a tile are Tab stops while that tile is the current one. The tile's frame reports where each element is (`PinsPlaced`, with the frame's key, so a report from another width or load does not count). A frame without pins measures nothing. Not yet shown: a note made at another width, an element below the visible part of the page or inside a component state, an unsent text that needs an agent, and pins on the open page (private plans: `product/note-pins.md`).
 
 The URL keeps the open page, the width, and the camera. A URL with `variants` opens Compare.
 

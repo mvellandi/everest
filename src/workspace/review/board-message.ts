@@ -2,7 +2,7 @@ import { UiSchema } from 'effect/ui';
 import { Schema } from 'effect';
 import { Space, ViewId, Width } from './board-state';
 import { LocalDraft, Scope } from './change-set';
-import { FrameEvent } from './preview-frame';
+import { FrameEvent, PinPlace } from './preview-frame';
 import { CameraSchema } from './map/gestures';
 import { SizeSchema } from './map/map-state';
 import { QueueView, Reference, RequestRecord, TextOption } from './queue/protocol';
@@ -72,6 +72,10 @@ export const Message = UiSchema.TaggedEnum({
   RemoveMany: { ids: Schema.Array(Schema.String) },
   ShowChanges: { show: Schema.Boolean },
   Reveal: { change: LocalDraft },
+  /** A closed tile's frame placed its note pins. `frame` is the frame's key (`frameKey`). */
+  PinsPlaced: { tile: Schema.String, frame: Schema.String, pins: Schema.Array(PinPlace) },
+  /** A pin on the Map: opens the change's page, selects its element, and marks its row in Changes. */
+  PinOpened: { row: Schema.String, change: LocalDraft },
   Remove: { id: Schema.String },
   AuthorizeProposal: { request: RequestRecord },
   QueueChanged: {},

@@ -31,6 +31,11 @@ export function labelOf(changes: readonly LocalDraft[]) {
   return labels.length > 1 ? `${labels[0]} and ${labels.length - 1} more` : labels[0] ?? 'Change';
 }
 
+/** What a change asks for: the note, or the value or text it changes. */
+export const changeSummary = (change: LocalDraft) => change.style
+  ? `${change.style.property} ${change.style.before} → ${change.style.after}`
+  : change.text ? `${change.text.before} → ${change.text.after}` : change.note ?? '';
+
 /**
  * The agent rows of the app. `texts` are the app's text groups whose handling is `request`. Only the board's app has
  * text plans, so the Map passes none. The text rows come last, so the numbers of the other rows do not depend on them.

@@ -7,6 +7,8 @@
   --state-agent: #e6dcff; --state-agent-ink: #3d2a8a;
   --state-accepted: #d3f2dc; --state-accepted-ink: #146c34;
   --state-failed: #fde2dd; --state-failed-ink: #a3271a;
+  /* A result that waits for the reviewer: the pin's only strong color. */
+  --state-ready: #c2410c;
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--paper); color: var(--ink); font: 15px/1.45 Inter, system-ui, sans-serif; }
@@ -94,6 +96,35 @@ label { display: inline-flex; gap: .35rem; align-items: center; }
 .tile:hover { box-shadow: 0 0 0 calc(2px / var(--zoom, 1)) #5f5379; }
 .tile[data-current] { box-shadow: 0 0 0 calc(2px / var(--zoom, 1)) var(--ink); }
 .tile[data-open] { box-shadow: 0 0 0 calc(3px / var(--zoom, 1)) var(--accent), 0 12px 48px #2a224040; }
+/* Note pins (plans: product/note-pins.md). The point of a pin is at the top right corner of its element, and the pin
+   sits inside the element, so a pin of a full-width element stays on its tile. A pin keeps its screen size at every zoom. Shape and mark tell the state
+   without color: a ring when not sent, … while waiting or working, ✓ when ready to accept, ! for a problem. */
+.tile-pins { position: absolute; inset: 0; pointer-events: none; }
+.tile-pins .tip { display: contents; }
+.tile-pins .tip-popup { white-space: normal; max-width: 20rem; }
+.pin {
+  --size: calc(26px / var(--zoom, 1)); position: absolute; pointer-events: auto; display: grid; place-items: center;
+  width: var(--size); height: var(--size); padding: 0; border: calc(2px / var(--zoom, 1)) solid #fff; border-radius: 50% 0 50% 50%;
+  background: var(--pin, var(--ink)); color: #fff; font: 700 calc(12px / var(--zoom, 1))/1 Inter, system-ui, sans-serif;
+  box-shadow: 0 calc(2px / var(--zoom, 1)) calc(6px / var(--zoom, 1)) #2a224059; cursor: pointer;
+  transform: translate(calc(-100% - var(--stack, 0) * var(--size) * .8), 0);
+}
+.pin::after {
+  position: absolute; left: calc(-6px / var(--zoom, 1)); bottom: calc(-6px / var(--zoom, 1)); min-width: calc(13px / var(--zoom, 1));
+  height: calc(13px / var(--zoom, 1)); border-radius: 50%; background: #fff; color: var(--pin); font-size: calc(9px / var(--zoom, 1));
+  line-height: calc(13px / var(--zoom, 1)); text-align: center; box-shadow: 0 0 0 calc(1px / var(--zoom, 1)) var(--pin);
+}
+.pin[data-state="idle"] { --pin: var(--ink); background: #fff; color: var(--ink); border-color: var(--ink); }
+.pin[data-state="processing"] { --pin: var(--state-processing-ink); }
+.pin[data-state="agent"] { --pin: var(--state-agent-ink); }
+.pin:is([data-state="processing"], [data-state="agent"])::after { content: '…'; }
+.pin[data-state="ready"] { --pin: var(--state-ready); }
+.pin[data-state="ready"]::after { content: '✓'; }
+.pin[data-state="accepted"] { --pin: var(--state-accepted-ink); }
+.pin[data-state="accepted"]::after { content: '✓'; }
+.pin[data-state="failed"] { --pin: var(--state-failed-ink); }
+.pin[data-state="failed"]::after { content: '!'; }
+.pin:hover, .pin:focus-visible { z-index: 1; outline: calc(2px / var(--zoom, 1)) solid var(--ink); outline-offset: calc(2px / var(--zoom, 1)); }
 .tile > button:focus-visible { outline: calc(3px / var(--zoom, 1)) solid var(--accent); outline-offset: calc(2px / var(--zoom, 1)); }
 .tile-label { position: absolute; top: calc(100% + 8px); left: 0; width: 100%; height: 52px; font-size: clamp(16px, calc(12px / var(--zoom, 1)), 40px); line-height: 52px; }
 
@@ -136,6 +167,7 @@ label { display: inline-flex; gap: .35rem; align-items: center; }
 .changes .row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .5rem; align-items: start; padding: .4rem 0; border-top: 1px solid var(--line); }
 .changes .row > details, .queue-history > details { border: 0; padding: 0; }
 .changes .row summary { cursor: pointer; overflow-wrap: anywhere; margin: 0; padding-block: .4rem; }
+.changes .row[data-pinned] { box-shadow: inset 3px 0 0 var(--accent); padding-inline-start: .6rem; }
 .changes .row-number { display: inline-grid; place-items: center; min-width: 1.4rem; height: 1.4rem; margin-inline-end: .4rem; padding-inline: .3rem; border-radius: .7rem; background: var(--ink); color: #fff; font-size: .75rem; font-variant-numeric: tabular-nums; }
 .panel summary:hover { color: #5540a0; }
 .changes .row summary .count, .changes .row summary .status { font-weight: 400; color: #6a5d86; }

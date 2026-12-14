@@ -24,7 +24,7 @@ export function closePage(model: Board): Board {
   const { map } = model;
   if (!map.open) return model;
   return {
-    ...clearSelection(model), compare: null,
+    ...clearSelection(model), compare: null, pinned: null,
     map: {
       ...map, open: null, play: false, used: false, camera: map.returnTo ?? map.camera, returnTo: null,
       reloads: map.used ? { ...map.reloads, [map.open]: (map.reloads[map.open] ?? 0) + 1 } : map.reloads,

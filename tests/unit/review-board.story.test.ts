@@ -12,6 +12,7 @@ import { Message } from '../../src/workspace/review/board-message.ts';
 import { appFor, readBoard } from '../../src/workspace/review/board-state.ts';
 import type { LocalDraft } from '../../src/workspace/review/change-set.ts';
 import { CloseCandidate, OpenCandidate, QueueCommand } from '../../src/workspace/review/queue/board-command.ts';
+import { frameKey, layouts } from '../../src/workspace/review/map/map-state.ts';
 import type { BatchRecord, SubmittedChange, QueueView, RequestRecord } from '../../src/workspace/review/queue/protocol.ts';
 import { baseCommit, styleSubmission } from '../support/queue-fixtures.ts';
 
@@ -159,4 +160,28 @@ it.effect('Reveal selects the recorded instance, also of a change for every inst
     expect(s.model.app).toBe('twitter');
     expect(s.model.request).toMatchObject({ variant });
     s.expectNone();
+  }));
+
+it.effect('a pin place counts only from the tile\'s current frame; a pin opens the page and marks its row until the page closes', () =>
+  Effect.gen(function*() {
+    const tile = layouts[390].tiles.find(entry => entry.id === 'field-quest')!;
+    const note: LocalDraft = { ...draft, style: null, note: 'More room', path: tile.path, scenario: tile.scenario || null };
+    const s = opened(yield* Story.make(ReviewBoard, props), view(), [note]);
+    const places = [{ key: 'pin', x: 300, y: 120 }];
+    s.send(Message.PinsPlaced({ tile: tile.key, frame: `${tile.key}:1280:0`, pins: places }));
+    expect(s.model.map.pins).toEqual({});
+    const frame = frameKey(tile.key, s.model.width, s.model.map.reloads);
+    s.send(Message.PinsPlaced({ tile: tile.key, frame, pins: places }));
+    expect(s.model.map.pins[tile.key]).toEqual({ frame, places });
+
+    shareUrl(s.send(Message.PinOpened({ row: note.id, change: note })));
+    expect(s.model.map.open).toBe(tile.key);
+    expect(s.model.pinned).toBe(note.id);
+    // The keyboard continues in the page tools, because the pin goes.
+    const tools = s.pending.find(p => p.command.name === 'HtmlCommand.focus');
+    expect(JSON.stringify(tools?.command.args)).toContain('OpenPageTools');
+    s.resolve(issued(tools!), Component.noop);
+    shareUrl(s.send(Message.TileClosed()));
+    expect(s.model.pinned).toBeNull();
+    for (let entry = s.pending[0]; entry; entry = s.pending[0]) s.resolve(issued(entry), Component.noop);
   }));

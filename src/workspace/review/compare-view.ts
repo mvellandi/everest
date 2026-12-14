@@ -51,6 +51,8 @@ export function variantConfig(model: Board, id: string, options: { path: string 
       id: change.id, variant: id, path: change.path, selector: change.element.selector, rule: change.element.rule,
       media: change.scope.media, interaction: change.scope.interaction, property: change.style!.property, value: change.style!.after,
     })),
+    // Note pins show only on closed Map tiles.
+    pins: [],
   };
 }
 

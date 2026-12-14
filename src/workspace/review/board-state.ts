@@ -107,6 +107,8 @@ export const Board = Schema.Struct({
   finished: Schema.Array(Schema.String),
   /** Agent batches whose accept runs: the queue writes and checks the commit. */
   accepting: Schema.Array(Schema.String),
+  /** The agent row of the pin that opened the page. Changes marks it until the page closes. */
+  pinned: Schema.NullOr(Schema.String),
   /**
    * The batch whose candidate the frames show next to the accepted base, in one variant, with drafts off.
    * `path` is where the board's server serves the candidate. It is null while the candidate preview starts.

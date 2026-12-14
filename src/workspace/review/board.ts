@@ -18,7 +18,7 @@ import { editInput } from './edits';
 import { iconChoices, tip } from './controls/controls';
 import { inspector } from './inspector';
 import { neighbor, reveal, zoomAt } from './map/layout';
-import { closedMap, fitted, fittedAll, layouts, scaleOf, tileOf } from './map/map-state';
+import { closedMap, fitted, fittedAll, frameKey, layouts, scaleOf, tileOf } from './map/map-state';
 import { mapView, tileButton } from './map/map-view';
 import { closePage, compareVariants, openPage, openTile, proposalForPage, showingMap, tileFor } from './map/pages';
 import { sameElement, selectorFor } from './selection';
@@ -208,6 +208,33 @@ function moved(before: Board, next: Board) {
   return { model: planned.model, commands: [updateLocation(planned.model), ...release, ...keepNote(before, next), ...planned.commands] as const };
 }
 
+/**
+ * Opens the change's page and selects its element. A pin on the Map can reveal a change of the other app, so the
+ * change's own app decides, not the board's.
+ */
+function revealed(model: Board, change: LocalDraft) {
+  const token = model.requestToken + 1;
+  const action = currentAction(change.app, change.variant, change.action);
+  // The recorded instance: a change for every instance has a selector that matches them all.
+  const selector = selectorFor(change.element, 'one');
+  const request = { variant: change.variant, selector, token, scroll: true, scope: change.scope, action, linkAll: false, more: [] };
+  const width = Width.literals.find(width => width === change.viewport.width) ?? model.width;
+  const tile = showingMap(model) ? tileFor({ ...model, width }, change) : null;
+  if (tile) {
+    const opened = openPage({ ...model, width }, tile.key);
+    // The declared step changes the page, so the page loads again when it closes.
+    return moved(model, { ...opened, requestToken: token, request, map: { ...opened.map, used: action !== null } });
+  }
+  // Compare can show any route. A change on a page without a tile opens there.
+  const same = change.app === model.app;
+  const variants = appFor(change.app).groups.map(group => group.id)
+    .filter(id => id === change.variant || (same && model.view === 'compare' && model.variants.includes(id)));
+  return moved(model, navigate({
+    ...clearSelection(closePage(model)), app: change.app, view: 'compare', variants, width, scenario: change.scenario ?? '',
+    requestToken: token, request,
+  }, change.path, change.variant));
+}
+
 /** A request to select the element, and the elements added to it, again in the page that the board shows next. */
 const reselect = (model: Board, target: Selected | null, linkAll = false) => target && {
   variant: target.variant, selector: selectorFor(target.identity, 'one'), token: model.requestToken + 1,
@@ -302,7 +329,7 @@ export const ReviewBoard = Html.component({
       lead: null, lastShared: $.props.initial.path, missing: [], picking: false, selected: null, added: [], unsaved: [], linked: [],
       scope: defaultScope, linkAll: false, linkToken: 0, unlinkable: [], textPlans: {}, changes: $.props.changes, showChanges: true, note: '', status: '',
       storageFailed: false, syncError: '',
-      columnWidth: 0, request: null, requestToken: 0, sides: [], hint: null, queue: null, queueBusy: false, saving: false, finished: [], accepting: [],
+      columnWidth: 0, request: null, requestToken: 0, sides: [], hint: null, queue: null, queueBusy: false, saving: false, finished: [], accepting: [], pinned: null,
       compare: null, viewedCommit: $.props.openedCommit,
     };
     const opened = preview && start.view === 'map' ? openPage(start, preview) : start;
@@ -513,6 +540,8 @@ export const ReviewBoard = Html.component({
           const unsaved = [...model.unsaved.filter(id => !event.checked.includes(id)), ...event.failing];
           return unsaved.length === model.unsaved.length && unsaved.every(id => model.unsaved.includes(id)) ? model : $.evolve({ unsaved });
         }
+        // Pins are for closed tiles (`PinsPlaced`), so the open page has none.
+        case 'PinsPlaced': return model;
       }
     },
     ChoseAncestor: ($, { selector }) => {
@@ -671,32 +700,22 @@ export const ReviewBoard = Html.component({
       : $.evolve({ queueBusy: true, status: '', accepting: action === 'verify' ? [ref.id] : [] })
         .run(QueueCommand.make({ action: { type: `${action}Batch`, ref, candidate } })),
     ShowChanges: ($, { show }) => $.evolve({ showChanges: show }),
-    // A pin on the Map can reveal a change of the other app, so the change's own app decides, not the board's.
     Reveal: ($, { change }) => {
-      const model = $.model;
-      const token = model.requestToken + 1;
-      const action = currentAction(change.app, change.variant, change.action);
-      // The recorded instance: a change for every instance has a selector that matches them all.
-      const selector = selectorFor(change.element, 'one');
-      const request = { variant: change.variant, selector, token, scroll: true, scope: change.scope, action, linkAll: false, more: [] };
-      const width = Width.literals.find(width => width === change.viewport.width) ?? model.width;
-      const tile = showingMap(model) ? tileFor({ ...model, width }, change) : null;
-      if (tile) {
-        const opened = openPage({ ...model, width }, tile.key);
-        // The declared step changes the page, so the page loads again when it closes.
-        const { model: next, commands } = moved(model, { ...opened, requestToken: token, request, map: { ...opened.map, used: action !== null } });
-        return $.set(next).run(...commands);
-      }
-      // Compare can show any route. A change on a page without a tile opens there.
-      const same = change.app === model.app;
-      const variants = appFor(change.app).groups.map(group => group.id)
-        .filter(id => id === change.variant || (same && model.view === 'compare' && model.variants.includes(id)));
-      const { model: next, commands } = moved(model, navigate({
-        ...clearSelection(closePage(model)), app: change.app, view: 'compare', variants, width, scenario: change.scenario ?? '',
-        requestToken: token, request,
-      }, change.path, change.variant));
-      return $.set(next).run(...commands);
+      const { model, commands } = revealed({ ...$.model, pinned: null }, change);
+      return $.set(model).run(...commands);
     },
+    PinsPlaced: ($, { tile, frame, pins }) => {
+      const { map, width } = $.model;
+      if (frame !== frameKey(tile, width, map.reloads) || tile === map.open) return $.model;
+      return $.set({ ...$.model, map: { ...map, pins: { ...map.pins, [tile]: { frame, places: pins } } } });
+    },
+    // The pin goes when its page opens, so the keyboard continues in the page tools.
+    PinOpened: ($, { row, change }) => {
+      const { model, commands } = revealed($.model, change);
+      return $.set({ ...model, pinned: row }).run(...commands, focusTools());
+    },
+
+
     Remove: ($, { id }) => {
       const planned = withPlans({ ...$.model, changes: $.model.changes.filter(change => change.id !== id) });
       return $.set(planned.model).run(persist.make({ changes: planned.model.changes }), ...planned.commands);

@@ -9,18 +9,21 @@ import { variantConfig } from '../compare-view';
 import { PreviewFrame, viewConfig } from '../preview-frame';
 import { gestures, measure } from './gestures';
 import type { Tile } from './layout';
-import { heightOf, layouts, scaleOf } from './map-state';
+import { frameKey, heightOf, layouts, scaleOf } from './map-state';
 import { openTile } from './pages';
+import { mapPins, pinsView, type MapPin } from './pins';
 
 export const tileButton = Html.ref('MapTile', 'button');
 
 /** A closed page shows the drafts that were made on its own route. After Save, every page shows the real result. */
-function closedConfig(model: Board, tile: Tile) {
-  if (tile.id === null || !model.showChanges) return viewConfig;
+function closedConfig(model: Board, tile: Tile, pins: readonly MapPin[] = []) {
+  // Pins do not depend on "Show changes in previews".
+  const base = { ...viewConfig, pins: pins.map(pin => ({ key: pin.key, selector: pin.selector, steps: pin.steps })) };
+  if (tile.id === null || !model.showChanges) return base;
   const routeAt = appFor(tile.app).groups.find(group => group.id === tile.id)?.routeAt;
   const drafts = model.changes.filter(change => change.app === tile.app && change.variant === tile.id
     && (!routeAt || routeAt(change.path) === routeAt(tile.path)));
-  return { ...viewConfig, css: changesCss(drafts), texts: textDrafts(drafts, tile.app, tile.id) };
+  return { ...base, css: changesCss(drafts), texts: textDrafts(drafts, tile.app, tile.id) };
 }
 
 export function mapView(h: Html.H<Message>, model: Board, base: string) {
@@ -29,6 +32,7 @@ export function mapView(h: Html.H<Message>, model: Board, base: string) {
   const height = heightOf(width);
   const open = openTile(model);
   const place = (box: { x: number; y: number }) => ({ left: `${box.x}px`, top: `${box.y}px` });
+  const pins = mapPins(model);
 
   const tileView = (tile: Tile) => {
     const { id } = tile;
@@ -36,17 +40,21 @@ export function mapView(h: Html.H<Message>, model: Board, base: string) {
     const proposal = active && model.compare?.path ? model.compare : null;
     const group = proposal && appFor(tile.app).groups.find(group => group.id === id);
     const target = model.selected;
+    const tilePins = active ? [] : pins.get(tile.key) ?? [];
+    const frame = frameKey(tile.key, width, map.reloads);
     return h.div.key(tile.key).class('tile').attrs({
       'data-open': active ? '' : undefined, 'data-current': tile.key === map.current ? '' : undefined,
     }).style({ ...place(tile), width: `${tile.width}px`, height: `${tile.height}px` }).children(
       // The key does not depend on `active`, so a page does not load again when it opens.
       h.div.key('page').class('tile-page').children(PreviewFrame(h, {
-        key: `${tile.key}:${width}:${map.reloads[tile.key] ?? 0}`,
+        key: frame,
         props: {
           title: `${tile.variant}, ${tile.label} at ${width} px`, src: new URL(tile.href, base).href, width, height, scale: scaleOf(width), inert: !active || !!proposal,
-          config: !active ? closedConfig(model, tile) : id === null ? viewConfig : variantConfig(model, id, { path: model.path, focused: true, picking: !map.play }),
+          config: !active ? closedConfig(model, tile, tilePins) : id === null ? viewConfig : variantConfig(model, id, { path: model.path, focused: true, picking: !map.play }),
         },
-        onEmit: event => active && id !== null ? Message.Frame({ tile: tile.key, variant: id, event }) : undefined,
+        // A closed tile sends only its pin places. The open page sends everything else.
+        onEmit: event => event._tag === 'PinsPlaced' ? (active ? undefined : Message.PinsPlaced({ tile: tile.key, frame, pins: event.pins }))
+          : active && id !== null ? Message.Frame({ tile: tile.key, variant: id, event }) : undefined,
       })),
       proposal?.path && group && h.div.key('proposal').class('tile-page proposal').children(PreviewFrame(h, {
         key: `${tile.key}:${width}:${proposal.candidate}`,
@@ -61,6 +69,7 @@ export function mapView(h: Html.H<Message>, model: Board, base: string) {
       })),
       !active && h.button.key('open').ref(tileButton.at(tile.key)).attrs({ type: 'button', 'aria-label': `${tile.appName}, ${tile.variant}: ${tile.label}` })
         .on('focus', Message.TileFocused({ key: tile.key })).on('click', Message.TileOpened({ key: tile.key })),
+      !active && pinsView(h, model, tile, tilePins),
       h.span.key('label').class('tile-label').children(tile.label),
     );
   };

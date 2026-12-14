@@ -404,3 +404,63 @@ test('a change of app finds the source of its text drafts, so Save can run', asy
   // Any answer of the queue counts: the source of this text can change.
   await expect(page.locator('.changes .text-group .plan')).toHaveText(/^(Saves|Needs an agent)/);
 });
+
+test('a note shows as a numbered pin on its closed tile, follows its element, and opens its page with the element selected', async ({ page }) => {
+  await openMap(page);
+  await open(page, berlin);
+  await selectMina(page, berlin);
+  await page.getByRole('navigation', { name: 'Element path' }).getByRole('button', { name: 'member-card (mina-rao)' }).click();
+  await page.getByRole('textbox', { name: 'Note' }).fill('More room for the name');
+  await page.getByRole('button', { name: 'Save note' }).click();
+  await waitForSettled(page);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await expect(tile(page, berlin)).toBeVisible();
+
+  const pin = page.getByRole('button', { name: 'Note 1, Club Web, Members in Berlin: member-card (mina-rao), not sent' });
+  await expect(pin).toHaveText('1');
+  await expect(pin).toHaveAttribute('data-state', 'idle');
+  // The point of the pin is at the top right corner of the card, inside it.
+  const corner = async () => {
+    const card = await pageFrame(page, berlin).locator(mina).evaluate(node => {
+      const iframe = window.frameElement as HTMLIFrameElement;
+      const outer = iframe.getBoundingClientRect();
+      const box = node.getBoundingClientRect();
+      const scale = outer.width / iframe.offsetWidth;
+      return { x: outer.x + box.right * scale, y: outer.y + box.top * scale };
+    });
+    const box = (await pin.boundingBox())!;
+    return Math.abs(box.x + box.width - card.x) < 4 && Math.abs(box.y - card.y) < 4;
+  };
+  await expect.poll(corner).toBe(true);
+  const violations = (await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).exclude('iframe').analyze())
+    .violations.map(violation => ({ rule: violation.id, targets: violation.nodes.map(node => node.target) }));
+  expect(violations).toEqual([]);
+  // The page changes without a reload: the pin follows the card.
+  await pageFrame(page, berlin).locator('body').evaluate(body => { body.style.paddingTop = '120px'; });
+  await expect.poll(corner).toBe(true);
+  const top = (await pin.boundingBox())!.y;
+  await pageFrame(page, berlin).locator('body').evaluate(body => { body.style.paddingTop = ''; });
+  await expect.poll(async () => (await pin.boundingBox())!.y).toBeLessThan(top - 5);
+  await expect.poll(corner).toBe(true);
+
+  // Pins of a tile are Tab stops only while the tile is the current one.
+  await tile(page, home).focus();
+  await expect(pin).toHaveAttribute('tabindex', '-1');
+  await tile(page, berlin).focus();
+  await expect(pin).not.toHaveAttribute('tabindex', '-1');
+  await page.keyboard.press('Tab');
+  await expect(pin).toBeFocused();
+  await expect(page.locator('.tip-popup', { hasText: 'More room for the name' })).toBeVisible();
+
+  await page.keyboard.press('Enter');
+  await expect(tools(page, berlin)).toBeVisible();
+  await expect(pin).toHaveCount(0);
+  await expect(page.getByRole('navigation', { name: 'Element path' }).getByRole('button', { name: 'member-card (mina-rao)' }))
+    .toHaveAttribute('aria-current', 'true');
+  await expect(page.getByRole('group', { name: 'member-card (mina-rao)' })).toHaveAttribute('data-pinned', '');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('group', { name: 'member-card (mina-rao)' })).not.toHaveAttribute('data-pinned');
+  await expect(pin).toBeVisible();
+});
