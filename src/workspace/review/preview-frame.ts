@@ -653,6 +653,15 @@ function connect(frame: HTMLIFrameElement, initial: typeof FrameConfig.Type, emi
       node?.setAttribute('data-review-hover', '');
     }, { signal });
     layer.addEventListener('pointerleave', () => clearMarks(doc, 'data-review-hover'), { signal });
+    // The page never sees a press on the layer, so an open Select or menu does not close as after a press outside it.
+    // The window's capture listeners run before the page's document listeners. The layer's own click still runs.
+    for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup'] as const) {
+      win.addEventListener(type, event => {
+        if (event.target !== layer) return;
+        event.stopPropagation();
+        if (type === 'mousedown') event.preventDefault();
+      }, { capture: true, signal });
+    }
     layer.addEventListener('click', event => {
       if (!config.picking) {
         const node = linkTarget();

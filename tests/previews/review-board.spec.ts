@@ -802,6 +802,49 @@ test('an agent can repeat the Dialog step on the plain preview with accessible r
   await expect(page.getByRole('dialog', { name: step.dialog })).toBeVisible();
 });
 
+test('an option in an open directory filter records the Select state, and opening the change opens the list first', async ({ page }) => {
+  await page.goto(board + '&path=/members');
+  const atlas = frame(page, 'Pocket Atlas');
+  const place = defaultCopy.membersFilterPlace;
+  const filter = atlas.getByRole('combobox', { name: place });
+  const options = atlas.getByRole('listbox');
+  const inspector = page.getByRole('region', { name: 'Inspector' });
+  const shownIn = inspector.locator('.component-state');
+  const option = options.getByRole('option').nth(1);
+
+  // The reviewer opens the filter in the preview, then selects an option.
+  await filter.click();
+  await expect(options).toBeVisible();
+  await page.getByRole('button', { name: 'Select element' }).click();
+  await option.click({ force: true });
+  await waitForSettled(page);
+  await expect(shownIn).toHaveText(`Shows in ${place} list`);
+  // An option is a layout box with no text of its own: the test changes its corner radius.
+  await inspector.getByLabel('Corner radius', { exact: true }).fill('13');
+  await waitForSettled(page);
+  const radius = () => option.evaluate(node => getComputedStyle(node).borderTopLeftRadius);
+  await expect.poll(radius).toBe('13px');
+  await expect((await edits(page, 'Pocket Atlas')).locator('li')).toContainText(`${place} list`);
+
+  // A new board session starts with the list closed. Opening the change opens the list before it selects the option.
+  await page.reload();
+  await waitForSettled(page);
+  await expect(options).toHaveCount(0);
+  await (await edits(page, 'Pocket Atlas')).locator('li').getByRole('button').first().click();
+  await waitForSettled(page);
+  await expect(options).toBeVisible();
+  await expect(shownIn).toHaveText(`Shows in ${place} list`);
+  await expect.poll(radius).toBe('13px');
+  const [stored] = await page.evaluate(() => JSON.parse(localStorage.getItem('review-board:changes')!));
+  expect(stored.action).toEqual({ id: 'members.filter.place', label: `${place} list`, step: { _tag: 'OpenSelect', select: place } });
+});
+
+test('an agent can repeat the Select step on the plain preview with accessible roles', async ({ page }) => {
+  await page.goto('/club-web/#/members');
+  await page.getByRole('combobox', { name: defaultCopy.membersFilterPlace }).click();
+  await expect(page.getByRole('listbox')).toBeVisible();
+});
+
 test('Request change saves the note and sends it at once; value edits stay in Edits', async ({ page, baseURL }) => {
   await page.goto(board + '&path=/members');
   await selectCard(page, 'Field Quest', luca);

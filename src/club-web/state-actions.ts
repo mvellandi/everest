@@ -10,8 +10,20 @@ export const programActions = (copy: Copy): readonly StateAction[] => programTab
   id: `program.${tab.value}`, label: `${copy[tab.label]} tab`, step: { _tag: 'SelectTab', list: copy.liveTabsLabel, tab: copy[tab.label] },
 }));
 
+/** The filters of the member directory (src/pages/members.ts). Each state is one open list of options. */
+export const directoryActions = (copy: Copy): readonly StateAction[] => ([
+  ['place', copy.membersFilterPlace], ['specialty', copy.membersFilterSpecialty], ['interest', copy.membersFilterInterest],
+] as const).map(([name, label]) => ({ id: `members.filter.${name}`, label: `${label} list`, step: { _tag: 'OpenSelect', select: label } }));
+
+/** The format field of the Contribute page (src/pages/program.ts). */
+export const contributeActions = (copy: Copy): readonly StateAction[] => [
+  { id: 'contribute.format', label: `${copy.contributeFormatLabel} list`, step: { _tag: 'OpenSelect', select: copy.contributeFormatLabel } },
+];
+
 export const routeActions: Partial<Record<string, (copy: Copy) => readonly StateAction[]>> = {
   live: programActions,
+  members: directoryActions,
+  contribute: contributeActions,
 };
 
 /**
