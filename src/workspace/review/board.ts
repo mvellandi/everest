@@ -1,17 +1,16 @@
 import { Command, Component, Head, Mount, Subscription } from 'effect/ui';
-import { BrowserHost, Html, HtmlCommand, HtmlSubscription } from 'effect/ui/html';
-import { Effect, Layer, Queue, Schema, Stream } from 'effect';
+import { Html, HtmlCommand, HtmlSubscription } from 'effect/ui/html';
+import { Effect, Queue, Schema, Stream } from 'effect';
 import { Columns2, ExternalLink, Map as MapIcon, Maximize, Monitor, MousePointer2, Play, Smartphone, SquareMousePointer, Tablet, X, ZoomIn, ZoomOut, type IconNode } from 'lucide';
 import { icon } from '../../ui/icon';
-import { applicationRoot, launchApplication } from '../../ui/mount';
 import { Message } from './board-message';
 import {
   Board, Width, activeGroups, appFor, apps, clearSelection, currentAction, defaultScope, findChange, focusFor, frameUrl,
-  addLinked, initialGroupIds, keepFocused, locationFields, measured, navigate, readBoard, restyled, select, sourceValue, targetsOf, toggleLinked, togglePick, valuesFor,
+  addLinked, initialGroupIds, keepFocused, locationFields, measured, navigate, restyled, select, sourceValue, targetsOf, toggleLinked, togglePick, valuesFor,
   type Selected,
 } from './board-state';
 import {
-  Change, changeKey, loadChanges, saveChanges, textGroups, textScope, upsertChange,
+  Change, changeKey, saveChanges, textGroups, textScope, upsertChange,
 } from './change-set';
 import { changesView } from './changes-view';
 import { comparePanes, variantFrames } from './compare-view';
@@ -27,9 +26,7 @@ import {
   CloseCandidate, closedBatchStatuses, currentRequest, editBatchOf, OpenCandidate, PlanText, QueueCommand, reopenRequest, retireClosed, snapshot,
   unsubmitted,
 } from './queue/board-command';
-import { readReviewCommit, ReviewQueue } from './queue/client';
 import { BatchRecord, Commit, changeKind, queueChangedEvent, type QueueView } from './queue/protocol';
-import './board.css';
 
 const widthDevices = {
   390: { name: 'Phone', icon: Smartphone },
@@ -266,7 +263,11 @@ function newChange(model: Board, target: Selected, change: Partial<Pick<Change, 
   };
 }
 
-const ReviewBoard = Html.component({
+/**
+ * The review board. Its Commands that reach the queue need the `ReviewQueue` service (`queue/board-command.ts`).
+ * `entry.ts` mounts it in the browser; a Story test runs its `update` with no runtime.
+ */
+export const ReviewBoard = Html.component({
   name: 'ReviewBoard',
   props: Schema.Struct({
     base: Schema.String,
@@ -840,17 +841,3 @@ const ReviewBoard = Html.component({
     );
   },
 });
-
-const url = new URL(window.location.href);
-void launchApplication(BrowserHost.mount(ReviewBoard, {
-  base: url.origin + '/', initial: readBoard(url), changes: loadChanges(), openedCommit: readReviewCommit(document),
-}, applicationRoot()).pipe(
-  Layer.provide(Layer.mergeAll(QueueCommand.layer, PlanText.layer, OpenCandidate.layer, CloseCandidate.layer)),
-  Layer.provide(ReviewQueue.layer(url.origin)),
-), import.meta.hot);
-
-if (import.meta.hot) {
-  import.meta.hot.accept();
-  // The dev server sends this event after each queue change. The board subscribes to the document event.
-  import.meta.hot.on(queueChangedEvent, () => document.dispatchEvent(new CustomEvent(queueChangedEvent)));
-}

@@ -4,7 +4,7 @@ import { expect, it } from '@effect/vitest';
 import { Effect, Layer } from 'effect';
 import { afterEach, beforeEach, describe, vi } from 'vitest';
 import type { Change } from '../../src/workspace/review/change-set.ts';
-import { CloseCandidate, OpenCandidate, PlanText, QueueCommand } from '../../src/workspace/review/queue/board-command.ts';
+import { CloseCandidate, OpenCandidate, PlanText, QueueCommand, queueCommands } from '../../src/workspace/review/queue/board-command.ts';
 import type { BatchRecord, Draft, QueueView, RequestRecord } from '../../src/workspace/review/queue/protocol.ts';
 import { fakeQueue } from '../support/fake-queue.ts';
 import { baseCommit, styleSubmission } from '../support/queue-fixtures.ts';
@@ -24,8 +24,7 @@ const editBatch = (status: BatchRecord['status'], reason: string | null = null):
 });
 const ref = { id: 'batch-1', revision: 1 };
 
-const commands = (queue: ReturnType<typeof fakeQueue>) =>
-  Layer.mergeAll(QueueCommand.layer, PlanText.layer, OpenCandidate.layer, CloseCandidate.layer).pipe(Layer.provide(queue.layer));
+const commands = (queue: ReturnType<typeof fakeQueue>) => queueCommands.pipe(Layer.provide(queue.layer));
 
 /** Runs one Command's body over the fake queue, as the board's runtime would. */
 const run = <A, E>(command: { readonly effect: Effect.Effect<A, E, Layer.Success<ReturnType<typeof commands>>> }, queue: ReturnType<typeof fakeQueue>) =>

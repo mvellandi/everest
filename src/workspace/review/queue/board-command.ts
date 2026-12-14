@@ -1,5 +1,5 @@
 import { Command } from 'effect/ui';
-import { Effect, Schema } from 'effect';
+import { Effect, Layer, Schema } from 'effect';
 import { Message } from '../board-message';
 import { loadChanges, saveChanges, type Change } from '../change-set';
 import { ReviewQueue } from './client';
@@ -250,3 +250,6 @@ export const reopenRequest = Command.make('ReopenReviewRequest', { args: { reque
     return Message.RequestReopened({ changes: request.submission.changes.map(change => ({ ...change, updatedAt })) });
   }),
 );
+
+/** Every queue Command of the board. It requires `ReviewQueue`: `ReviewQueue.layer(origin)`, or a fake queue in a test. */
+export const queueCommands = Layer.mergeAll(QueueCommand.layer, PlanText.layer, OpenCandidate.layer, CloseCandidate.layer);
