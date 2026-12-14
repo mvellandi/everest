@@ -10,6 +10,8 @@ import { fit, layoutOf, type Box } from './layout';
 /** The page heights of the preview widths, and the size of a page on the map. */
 const pages = { 390: { height: 844, scale: 1 }, 768: { height: 1024, scale: 0.75 }, 1280: { height: 800, scale: 0.5 } };
 type PageWidth = keyof typeof pages;
+/** The device name of each preview width. */
+export const widthNames: Record<PageWidth, string> = { 390: 'Phone', 768: 'Tablet', 1280: 'Desktop' };
 export const heightOf = (width: PageWidth) => pages[width].height;
 export const scaleOf = (width: PageWidth) => pages[width].scale;
 

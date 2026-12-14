@@ -18,7 +18,7 @@ import { editInput } from './edits';
 import { iconChoices, tip } from './controls/controls';
 import { inspector } from './inspector';
 import { neighbor, reveal, zoomAt } from './map/layout';
-import { closedMap, fitted, fittedAll, frameKey, layouts, scaleOf, tileOf } from './map/map-state';
+import { closedMap, fitted, fittedAll, frameKey, layouts, scaleOf, tileOf, widthNames } from './map/map-state';
 import { mapView, tileButton } from './map/map-view';
 import { closePage, compareVariants, openPage, openTile, proposalForPage, showingMap, tileFor } from './map/pages';
 import { sameElement, selectorFor } from './selection';
@@ -28,15 +28,9 @@ import {
 } from './queue/board-command';
 import { BatchRecord, Commit, changeKind, queueChangedEvent, type QueueView } from './queue/protocol';
 
-const widthDevices = {
-  390: { name: 'Phone', icon: Smartphone },
-  768: { name: 'Tablet', icon: Tablet },
-  1280: { name: 'Desktop', icon: Monitor },
-};
-const widthChoices = Width.literals.map(width => {
-  const { name, icon } = widthDevices[width];
-  return { width, value: String(width), label: `${name} (${width} px)`, icon };
-});
+const widthIcons = { 390: Smartphone, 768: Tablet, 1280: Monitor };
+const widthChoices = Width.literals.map(width =>
+  ({ width, value: String(width), label: `${widthNames[width]} (${width} px)`, icon: widthIcons[width] }));
 
 const viewChoices = [
   { value: 'map', label: 'Map', icon: MapIcon },

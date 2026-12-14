@@ -1,6 +1,9 @@
 import AxeBuilder from '@axe-core/playwright';
 import { type Locator, type Page } from '@playwright/test';
 import { experiences } from '../../src/workspace/experiences.dev';
+import { layouts } from '../../src/workspace/review/map/map-state';
+import { programActions as actionsFor } from '../../src/club-web/state-actions';
+import { defaultCopy } from '../../src/pages/copy';
 import { expect, test, waitForSettled } from '../support/browser';
 import { paddingTop } from '../support/inspector';
 
@@ -463,4 +466,117 @@ test('a note shows as a numbered pin on its closed tile, follows its element, an
   await page.keyboard.press('Escape');
   await expect(page.getByRole('group', { name: 'member-card (mina-rao)' })).not.toHaveAttribute('data-pinned');
   await expect(pin).toBeVisible();
+});
+
+/** A stored note draft on a tile's page. */
+function storedNote(tileName: string, id: string, element: { anchor: string; reviewId?: string; reviewKey?: string; label: string },
+  options: { width?: number; action?: unknown } = {}) {
+  const [app, rest] = [tileName.split(', ')[0]!, tileName.split(', ').slice(1).join(', ')];
+  const [variantName, label] = rest.split(': ') as [string, string];
+  const found = layouts[390].tiles.find(entry => entry.appName === app && entry.variant === variantName && entry.label === label)!;
+  return {
+    id, updatedAt: '2026-12-14T10:00:00Z', app: found.app, variant: found.id, variantName, routeId: null, path: found.path, url: '',
+    scenario: found.scenario || null, theme: 'light', viewport: { width: options.width ?? 390, height: 844 },
+    scope: { instances: 'one', media: '', interaction: 'base' }, action: options.action ?? null, style: null, text: null, group: null,
+    note: `Note ${id}`,
+    element: {
+      reviewId: element.reviewId ?? null, reviewKey: element.reviewKey ?? null, anchor: element.anchor, path: '', similar: null, classed: null,
+      selector: element.anchor, rule: '', label: element.label, text: '', source: null, state: null,
+    },
+  };
+}
+
+async function seedNotes(page: Page, notes: readonly unknown[], query = '') {
+  await openMap(page, query);
+  await page.evaluate(value => localStorage.setItem('review-board:changes', JSON.stringify(value)), notes);
+  await page.reload();
+  await waitForSettled(page);
+}
+
+const pinOf = (page: Page, number: number) => page.getByRole('button', { name: new RegExp(`^Note ${number}, `) });
+
+test('a pin whose element does not show sits at the tile edge or in its corner, and opens the element where it is', async ({ page }) => {
+  const live = 'Club Web, Pocket Atlas: Live';
+  const recording = actionsFor(defaultCopy).find(action => action.id.startsWith('program.recording.'))!;
+  await seedNotes(page, [
+    storedNote(berlin, 'below', { anchor: '[data-review-id="member-card"][data-review-key="luca-meyer"]', reviewId: 'member-card', reviewKey: 'luca-meyer', label: 'member-card (luca-meyer)' }),
+    storedNote(berlin, 'gone', { anchor: '[data-review-id="gone"]', reviewId: 'gone', label: 'gone' }),
+    storedNote(home, 'desktop', { anchor: 'main', label: 'main' }, { width: 1280 }),
+    storedNote(live, 'archive', { anchor: '#archive-player', label: 'archive player' }, { action: recording }),
+  ]);
+  // Numbers: Club Web rows in Changes order.
+  await expect(pinOf(page, 1)).toHaveAttribute('data-place', 'below');
+  await expect(pinOf(page, 1)).toHaveAccessibleName(/below the visible part$/);
+  await expect(pinOf(page, 2)).toHaveAttribute('data-place', 'corner');
+  await expect(pinOf(page, 2)).toHaveAccessibleName(/not on the page$/);
+  await expect(pinOf(page, 3)).toHaveAttribute('data-place', 'corner');
+  await expect(pinOf(page, 3)).toHaveAccessibleName(/made at desktop width$/);
+  await expect(pinOf(page, 4)).toHaveAttribute('data-place', 'corner');
+  await expect(pinOf(page, 4)).toHaveAccessibleName(`Note 4, Club Web, Live: archive player, not sent, in ${recording.label}`);
+  // Each pin stays inside its tile.
+  for (const [number, name] of [[1, berlin], [2, berlin], [3, home], [4, live]] as const) {
+    const pin = (await pinOf(page, number).boundingBox())!;
+    const box = (await page.locator('.tile', { has: tile(page, name) }).boundingBox())!;
+    expect(pin.x >= box.x - 1 && pin.x + pin.width <= box.x + box.width + 1, `pin ${number} inside ${name}`).toBe(true);
+  }
+
+  // The closed frame never opens a state: the Live tile still shows its first tab.
+  await expect(pageFrame(page, live).locator('#archive-player')).toHaveCount(0);
+  await pinOf(page, 4).click();
+  await expect(tools(page, live)).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Element path' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+
+  await pinOf(page, 2).click();
+  await expect(tools(page, berlin)).toBeVisible();
+  await expect(page.getByRole('region', { name: /^Changes/ }).getByRole('status'))
+    .toHaveText('The element of this change is not on the page. The source may have changed.', { timeout: 10_000 });
+  await page.keyboard.press('Escape');
+
+  await pinOf(page, 1).click();
+  await expect(page.getByRole('navigation', { name: 'Element path' }).getByRole('button', { name: 'member-card (luca-meyer)' }))
+    .toHaveAttribute('aria-current', 'true');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+
+  // A note made at another width opens at its own width.
+  await pinOf(page, 3).click();
+  await expect(page.getByRole('button', { name: 'Desktop (1280 px)' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(tools(page, home)).toBeVisible();
+});
+
+test('pins: Shift+Tab returns to the tile, a drag from a pin pans, and a pin of the other app switches the app and keeps a typed note', async ({ page }) => {
+  await seedNotes(page, [
+    storedNote(berlin, 'mina', { anchor: mina, reviewId: 'member-card', reviewKey: 'mina-rao', label: 'member-card (mina-rao)' }),
+  ]);
+  const pin = pinOf(page, 1);
+  await tile(page, berlin).focus();
+  await page.keyboard.press('Tab');
+  await expect(pin).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(tile(page, berlin)).toBeFocused();
+
+  // A drag that starts on a pin pans the map and does not open the page.
+  const before = await page.locator('.world').evaluate(node => node.style.transform);
+  const box = (await pin.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 120, box.y + 80, { steps: 8 });
+  await page.mouse.up();
+  await expect.poll(() => page.locator('.world').evaluate(node => node.style.transform)).not.toBe(before);
+  await expect(page.locator('.tile[data-open]')).toHaveCount(0);
+
+  // On a Twitter page, a typed note stays as a draft when a Club Web pin opens its page.
+  await page.getByRole('combobox', { name: 'App' }).selectOption('twitter');
+  await open(page, 'Twitter profile, Profile: With posts');
+  await press(page, frame(page, 'Profile, With posts').getByRole('heading').first());
+  await page.getByRole('textbox', { name: 'Note' }).fill('Keep this');
+  // The open page fills the view. Fit all shows the Club Web tiles again.
+  await page.getByRole('button', { name: 'Fit all (1)' }).click();
+  await pin.click();
+  await expect(tools(page, berlin)).toBeVisible();
+  await expect(page.getByRole('combobox', { name: 'App' })).toHaveValue('club-web');
+  await page.getByRole('combobox', { name: 'App' }).selectOption('twitter');
+  await expect(page.getByRole('region', { name: /^Changes/ })).toContainText('Keep this');
 });

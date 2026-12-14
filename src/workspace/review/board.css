@@ -124,6 +124,19 @@ label { display: inline-flex; gap: .35rem; align-items: center; }
 .pin[data-state="accepted"]::after { content: '✓'; }
 .pin[data-state="failed"] { --pin: var(--state-failed-ink); }
 .pin[data-state="failed"]::after { content: '!'; }
+/* A pin whose element does not show: a stack in the tile's top right corner, with a dashed edge. */
+.pin[data-place="corner"] {
+  left: auto; right: calc(6px / var(--zoom, 1)); top: calc(6px / var(--zoom, 1) + var(--stack, 0) * var(--size) * 1.15);
+  transform: none; border-radius: 50%; border-style: dashed;
+}
+/* An element outside the visible part of the page: the pin sits at the tile's edge and points out of it. */
+.pin[data-place="above"] { transform: translate(calc(-100% - var(--stack, 0) * var(--size) * .8), 0); border-radius: 0 0 50% 50%; }
+.pin[data-place="below"] { transform: translate(calc(-100% - var(--stack, 0) * var(--size) * .8), -100%); border-radius: 50% 50% 0 0; }
+.pin[data-place="above"]::before, .pin[data-place="below"]::before {
+  position: absolute; left: 50%; transform: translateX(-50%); color: var(--pin); font-size: calc(10px / var(--zoom, 1)); line-height: 1;
+}
+.pin[data-place="above"]::before { content: '▲'; top: calc(-11px / var(--zoom, 1)); }
+.pin[data-place="below"]::before { content: '▼'; bottom: calc(-11px / var(--zoom, 1)); }
 .pin:hover, .pin:focus-visible { z-index: 1; outline: calc(2px / var(--zoom, 1)) solid var(--ink); outline-offset: calc(2px / var(--zoom, 1)); }
 .tile > button:focus-visible { outline: calc(3px / var(--zoom, 1)) solid var(--accent); outline-offset: calc(2px / var(--zoom, 1)); }
 .tile-label { position: absolute; top: calc(100% + 8px); left: 0; width: 100%; height: 52px; font-size: clamp(16px, calc(12px / var(--zoom, 1)), 40px); line-height: 52px; }

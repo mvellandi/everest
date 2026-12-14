@@ -11,14 +11,14 @@ import { gestures, measure } from './gestures';
 import type { Tile } from './layout';
 import { frameKey, heightOf, layouts, scaleOf } from './map-state';
 import { openTile } from './pages';
-import { mapPins, pinsView, type MapPin } from './pins';
+import { framePins, mapPins, pinsView, type MapPin } from './pins';
 
 export const tileButton = Html.ref('MapTile', 'button');
 
 /** A closed page shows the drafts that were made on its own route. After Save, every page shows the real result. */
 function closedConfig(model: Board, tile: Tile, pins: readonly MapPin[] = []) {
   // Pins do not depend on "Show changes in previews".
-  const base = { ...viewConfig, pins: pins.map(pin => ({ key: pin.key, selector: pin.selector, steps: pin.steps })) };
+  const base = { ...viewConfig, pins: framePins(pins) };
   if (tile.id === null || !model.showChanges) return base;
   const routeAt = appFor(tile.app).groups.find(group => group.id === tile.id)?.routeAt;
   const drafts = model.changes.filter(change => change.app === tile.app && change.variant === tile.id
