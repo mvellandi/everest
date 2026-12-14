@@ -7,7 +7,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, test } from 'vitest';
-import { queuePath, type BatchRecord, type Operation, type QueueView, type RequestRecord, type Submission } from '../../src/workspace/review/queue/protocol.ts';
+import { queuePath, type AgentChoices, type BatchRecord, type Operation, type QueueView, type RequestRecord, type Submission } from '../../src/workspace/review/queue/protocol.ts';
 import { queueService } from '../../src/workspace/review/queue/service.ts';
 import { QueueRequestError, ReviewQueue } from '../../src/workspace/review/queue/client.ts';
 import { Effect } from 'effect';
@@ -23,7 +23,7 @@ let events: string[];
 let services: { server: Server; queue: ReturnType<typeof openQueue> }[];
 type Client = Awaited<ReturnType<typeof start>>;
 
-async function start() {
+async function start(agents: AgentChoices | null = null) {
   const queue = openQueue(join(dir, 'queue.sqlite'));
   const handle = queueService({
     store: () => queue, commit: () => commit, includes: tested => tested === commit || ancestors.includes(tested), loadPreviewValidator: async () => () => {},
@@ -31,7 +31,7 @@ async function start() {
       planText: unused, saveText: unused, saveEdits: unused, verify: unused, reject: unused, resubmit: async ref => queue.batches.resubmit(ref, commit), claim: unused, report: unused, block: unused,
       workspace: () => null, withdraw: async ref => queue.batches.withdraw(ref),
     },
-    changed: () => events.push('changed'), dispatch: count => events.push('dispatch ' + count),
+    changed: () => events.push('changed'), dispatch: count => events.push('dispatch ' + count), agents: () => agents,
   });
   const server = createServer((req, res) => handle(req, res, () => { res.writeHead(404).end(); }));
   services.push({ server, queue });
@@ -198,6 +198,17 @@ test('a queued request can be withdrawn; a proposal needs authorization first', 
   expect((await client.post({ type: 'dispatch' })).status).toBe(409);
 });
 
+test('the queue view names the agent of each request kind, from the dev server\'s agents.json', async () => {
+  const agent = (model: string, procedure: 'quick' | 'full') => ({ provider: 'claudeAgent', model, options: { effort: 'low' }, procedure });
+  const agents = { text: agent('claude-haiku-5-5', 'quick'), style: agent('claude-haiku-5-5', 'quick'), note: agent('claude-opus-5-5', 'full') } as const;
+  const client = await start(agents);
+  const view = await Effect.runPromise(Effect.gen(function*() {
+    const queue = yield* ReviewQueue;
+    return yield* queue.send({ type: 'history' });
+  }).pipe(Effect.provide(ReviewQueue.layer(client.address))));
+  expect(view.agents).toEqual(agents);
+});
+
 test('a request status from before agent batches reads as closed', async () => {
   const client = await start();
   const request = await submit(client);
@@ -238,7 +249,7 @@ test('rejects invalid snapshots and cross-origin requests', async () => {
   expect((await client.post({ type: 'submit', submission }, { 'sec-fetch-site': 'same-site' })).status).toBe(403);
   expect((await client.post({ type: 'submit', submission: { ...submission, changes: [] } })).status).toBe(400);
   expect((await client.post({ type: 'submit', submission: { ...submission, baseCommit: testedCommit } })).status).toBe(409);
-  expect(await history(client)).toEqual({ commit: baseCommit, requests: [], batches: [] });
+  expect(await history(client)).toEqual({ commit: baseCommit, requests: [], batches: [], agents: null });
 });
 
 test('a draft recorded on an earlier commit of the checkout can be submitted', async () => {

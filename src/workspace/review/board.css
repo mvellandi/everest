@@ -146,6 +146,7 @@ label { display: inline-flex; gap: .35rem; align-items: center; }
 .row-changes li .remove { grid-column: 2; grid-row: 1 / span 4; align-self: start; padding: .1rem .4rem; }
 .row-changes li .warning { color: var(--state-failed-ink); font-weight: 600; }
 .changes .reason { margin: 0; font-size: .875rem; }
+.changes .agent { margin: 0; font-size: .8125rem; color: #6a5d86; }
 .row-actions { display: flex; gap: .25rem; }
 .row-actions .tip { display: contents; }
 .state-button { display: grid; place-items: center; width: 2rem; height: 2rem; padding: 0; text-decoration: none; }

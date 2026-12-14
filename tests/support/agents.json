@@ -1,0 +1,6 @@
+{
+  "about": "The agents of the preview tests' queue (EVEREST_REVIEW_AGENTS in playwright.config.ts). The real file is roles/variant-change-implementer/agents.json in the plans repository.",
+  "text": { "provider": "claudeAgent", "model": "claude-haiku-5-5", "options": { "effort": "low" }, "procedure": "quick" },
+  "style": { "provider": "claudeAgent", "model": "claude-haiku-5-5", "options": { "effort": "medium" }, "procedure": "quick" },
+  "note": { "provider": "claudeAgent", "model": "claude-opus-5-5", "options": { "effort": "high" }, "procedure": "full" }
+}

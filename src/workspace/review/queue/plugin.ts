@@ -2,11 +2,12 @@ import { execFile, execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
+import { Schema } from 'effect';
 import type { Plugin } from 'vite';
 import { apps } from '../../apps.ts';
 import type { ExperienceManifest } from '../../manifest';
-import { QueueError, queueChangedEvent, reviewCommitMeta } from './protocol.ts';
+import { AgentChoices, QueueError, queueChangedEvent, reviewCommitMeta } from './protocol.ts';
 import { loopbackHosts, queueService } from './service.ts';
 import { openQueue } from './store.ts';
 import { batchEngine } from './batch-engine.ts';
@@ -92,6 +93,34 @@ export function reviewQueuePlugin(root: string): Plugin {
     );
   }
 
+  /**
+   * The agent of each request kind, for the board. The file is optional and stays outside the repository, like
+   * webhook-url: `agents.json` in the queue directory (a link to roles/variant-change-implementer/agents.json in the plans
+   * repository), or the file that EVEREST_REVIEW_AGENTS names (the preview tests use a fixture).
+   */
+  let agentsProblem = '';
+  function readAgents() {
+    const path = process.env.EVEREST_REVIEW_AGENTS ? resolve(root, process.env.EVEREST_REVIEW_AGENTS) : memory ? null : join(directory, 'agents.json');
+    if (!path) return null;
+    let text: string;
+    try {
+      text = readFileSync(path, 'utf8');
+    } catch {
+      return null;
+    }
+    try {
+      const agents = Schema.decodeUnknownSync(AgentChoices)(JSON.parse(text));
+      agentsProblem = '';
+      return agents;
+    } catch (error) {
+      const problem = error instanceof Error ? error.message : String(error);
+      // The board asks every few seconds: report a problem once, not on each read.
+      if (problem !== agentsProblem) console.warn(`[review queue] ${path} is not valid: ${problem}`);
+      agentsProblem = problem;
+      return null;
+    }
+  }
+
   let headWatch: ReturnType<typeof setInterval> | undefined;
   const candidates = candidatePreview({ root, directory });
 
@@ -116,7 +145,7 @@ export function reviewQueuePlugin(root: string): Plugin {
       // Before Vite's own middleware, so the candidate's pages and modules come from its server.
       server.middlewares.use(candidates.middleware);
       server.middlewares.use(queueService({
-        store, commit, includes, dispatch: notifyAgent, candidates,
+        store, commit, includes, dispatch: notifyAgent, candidates, agents: readAgents,
         // The test queue never writes the checkout's git data. It checks the edit and stops.
         batches: memory ? {
           ...engine,

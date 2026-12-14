@@ -14,7 +14,7 @@ import { interactionLabel, mediaLabel, type Change } from './change-set';
 import { editsOf } from './edits';
 import { proposalForPage } from './map/pages';
 import { batchOfRequest, closedBatchStatuses, unsubmitted } from './queue/board-command';
-import { changeKind, type BatchRecord, type RequestRecord, type TextOption } from './queue/protocol';
+import { changeKind, type BatchRecord, type RequestKind, type RequestRecord, type TextOption } from './queue/protocol';
 
 type State = 'idle' | 'processing' | 'agent' | 'accepted' | 'failed';
 type Edits = ReturnType<typeof editsOf>;
@@ -153,6 +153,8 @@ type AgentRow = {
   reason: string | null;
   /** A text that needs an agent: its handling can still change to an exact edit. */
   text: TextGroup | null;
+  /** The kind of request: it decides the agent (`agents.json`). */
+  kind: RequestKind;
 };
 
 function agentRows(model: Board, edits: Edits): AgentRow[] {
@@ -165,12 +167,13 @@ function agentRows(model: Board, edits: Edits): AgentRow[] {
     && (!closedBatchStatuses.includes(batch.status) || model.finished.includes(batch.id)));
   const sent = open.map(batch => {
     const changes = requestOf(batch)?.submission.changes ?? [];
-    return { key: batch.id, label: labelOf(changes), changes, ids: [], batch, proposal: null, reason: batch.reason, text: null };
+    return { key: batch.id, label: labelOf(changes), changes, ids: [], batch, proposal: null, reason: batch.reason, text: null,
+      kind: batch.kind === 'agent' ? batch.input.kind : 'note' as const };
   });
   const proposals = (queue?.requests ?? []).filter(request => request.submission.app === model.app && request.status === 'proposed')
     .map(request => ({
       key: request.id, label: labelOf(request.submission.changes), changes: request.submission.changes, ids: [],
-      batch: null, proposal: request, reason: 'An agent proposed this change.', text: null,
+      batch: null, proposal: request, reason: 'An agent proposed this change.', text: null, kind: changeKind(request.submission.changes[0]),
     }));
   // The notes of one action (one group) are one row: Send, Remove, and Reveal apply to all of them.
   const grouped = new Map<string, Change[]>();
@@ -181,10 +184,11 @@ function agentRows(model: Board, edits: Edits): AgentRow[] {
   }
   const notes = [...grouped.values()].map(changes => ({
     key: changes[0].id, label: labelOf(changes), changes, ids: changes.map(change => change.id), batch: null, proposal: null, reason: null, text: null,
+    kind: 'note' as const,
   }));
   const texts = edits.groups.filter(group => group.chosen?.handling === 'request').map(group => ({
     key: group.plan + group.after, label: `Text ${group.before}`, changes: group.entries, ids: group.entries.map(change => change.id),
-    batch: null, proposal: null, reason: null, text: group,
+    batch: null, proposal: null, reason: null, text: group, kind: 'text' as const,
   }));
   return [...sent, ...proposals, ...notes, ...texts];
 }
@@ -194,8 +198,16 @@ const batchLabels: Record<BatchRecord['status'], string> = {
   prepared: 'not committed', integrated: 'committed', stale: 'main changed', failed: 'checks failed', rejected: 'withdrawn', withdrawn: 'withdrawn',
 };
 
+/** The agent that does a request of this kind, for example "claude-haiku-5-5 · effort low · quick procedure", or null. */
+export function agentOf(model: Board, kind: RequestKind) {
+  const agent = model.queue?.agents?.[kind];
+  if (!agent) return null;
+  return [agent.model, ...Object.entries(agent.options).map(([key, value]) => `${key} ${value}`), `${agent.procedure} procedure`].join(' · ');
+}
+
 function agentRow(h: Html.H<Message>, model: Board, row: AgentRow) {
   const { batch } = row;
+  const agent = agentOf(model, row.kind);
   const status = batch?.status ?? null;
   const ref = batch ? { id: batch.id, revision: batch.revision } : null;
   const problem = status === 'blocked' || status === 'failed' || status === 'stale';
@@ -232,6 +244,7 @@ function agentRow(h: Html.H<Message>, model: Board, row: AgentRow) {
       h.summary(row.label, ' ', h.span.class('status').children('· ' + (committing && !done ? 'committing' : status ? batchLabels[status] : row.proposal ? 'proposed' : 'not sent'))),
       row.text ? textGroupView(h, model, row.text, true) : changeList(h, row.changes),
       row.reason && h.p.class('reason').children(row.reason),
+      agent && h.p.class('agent').children(`Agent: ${agent}`),
       batch && (comparable || problem) && h.div.class('actions').children(
         ref && !model.compare && model.queue && proposalForPage(model, model.queue, batch)
           && Button(h, { onPress: Message.PreviewBatch({ ref }) }).children('Show proposal'),

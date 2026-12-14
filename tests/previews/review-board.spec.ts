@@ -244,6 +244,9 @@ test('changes accumulate across pages and survive a reload; edits and notes get 
   await expect(note).toContainText('not sent');
   await expect(note.getByRole('button', { name: 'Send to the agent' })).toBeVisible();
   await expect(note.locator('.row-actions .state-button')).toHaveCount(2);
+  // The row names the agent that a note goes to (tests/support/agents.json).
+  await note.locator('summary').click();
+  await expect(note.getByText('Agent: claude-opus-5-5 · effort high · full procedure')).toBeVisible();
 
   const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('review-board:changes') ?? '[]'));
   expect(stored.map((change: { path: string }) => change.path)).toEqual(['/members', '/members/mina-rao', '/members/mina-rao']);

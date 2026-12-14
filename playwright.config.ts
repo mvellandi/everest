@@ -12,6 +12,7 @@ export default defineConfig({
     command: `npm run dev -- --host 127.0.0.1 --port ${port} --strictPort --bypass-lock`,
     url: baseURL,
     // The suite does not use the DevTools server. Without it, the suite and `npm run dev` can run at the same time.
-    env: { EVEREST_TEST_QUEUE: 'memory', EVEREST_DEVTOOLS: 'off' },
+    // The test queue reads its agents (the line on each agent row) from a fixture, not from the queue directory.
+    env: { EVEREST_TEST_QUEUE: 'memory', EVEREST_DEVTOOLS: 'off', EVEREST_REVIEW_AGENTS: 'tests/support/agents.json' },
   },
 });

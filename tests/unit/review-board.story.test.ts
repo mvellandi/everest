@@ -27,7 +27,7 @@ const agentBatch = (status: BatchRecord['status']): BatchRecord => ({
   head: null, commit: null, reason: null, scope: 'variant/club-web/field-quest', base: baseCommit,
   kind: 'agent', input: { app: 'club-web', variants: ['field-quest'], kind: 'style', requests: [{ id: request.id, revision: 1 }] },
 });
-const view = (requests: RequestRecord[] = [], batches: BatchRecord[] = []): QueueView => ({ commit: baseCommit, requests, batches });
+const view = (requests: RequestRecord[] = [], batches: BatchRecord[] = []): QueueView => ({ commit: baseCommit, requests, batches, agents: null });
 const updated = (queue: QueueView, place: 'sync' | 'changes' | 'save', status = '') =>
   Message.QueueUpdated({ queue, status, place, tone: 'success', cleanupFailed: false });
 

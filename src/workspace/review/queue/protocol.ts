@@ -117,10 +117,25 @@ export const BatchRecord = Schema.Union([
   Schema.Struct({ ...batchFields, kind: Schema.Literal('agent'), input: AgentInput }),
 ]);
 export type BatchRecord = typeof BatchRecord.Type;
+/**
+ * The agent that applies a batch of one kind: the model, its options, and the procedure (quick or full). The webhook task
+ * delegates with these values. The source is `agents.json` (roles/variant-change-implementer in the plans repository).
+ */
+export const AgentChoice = Schema.Struct({
+  provider: NonEmpty, model: NonEmpty,
+  options: Schema.Record(Schema.String, Schema.Union([Schema.String, Schema.Number, Schema.Boolean])),
+  procedure: Schema.Literals(['quick', 'full']),
+});
+export type AgentChoice = typeof AgentChoice.Type;
+/** One agent per request kind. */
+export const AgentChoices = Schema.Struct({ text: AgentChoice, style: AgentChoice, note: AgentChoice });
+export type AgentChoices = typeof AgentChoices.Type;
 export const QueueView = Schema.Struct({
   commit: Commit,
   requests: Schema.Array(RequestRecord),
   batches: Schema.Array(BatchRecord),
+  /** The agent of each request kind, or null when the dev server has no `agents.json`. */
+  agents: Schema.NullOr(AgentChoices),
 });
 export type QueueView = typeof QueueView.Type;
 /** What a worker gets with its claim: it edits files in `path` only. */

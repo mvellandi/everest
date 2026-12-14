@@ -1,6 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import {
-  Operation, QueueError, decode, queuePath, requestJob, type AgentInput, type BatchRecord, type CandidateView, type RequestRecord,
+  Operation, QueueError, decode, queuePath, requestJob, type AgentChoices, type AgentInput, type BatchRecord, type CandidateView, type RequestRecord,
 } from './protocol.ts';
 import type { batchEngine } from './batch-engine.ts';
 import type { openQueue } from './store.ts';
@@ -38,7 +38,7 @@ function agentGroups(requests: readonly RequestRecord[]) {
 }
 
 export function queueService({
-  store, commit, includes, loadPreviewValidator, batches, candidates, changed = () => {}, dispatch = () => {},
+  store, commit, includes, loadPreviewValidator, batches, candidates, changed = () => {}, dispatch = () => {}, agents = () => null,
 }: {
   store: () => ReturnType<typeof openQueue>;
   commit: () => string;
@@ -54,6 +54,8 @@ export function queueService({
   changed?: () => void;
   /** Tells the agent that batches wait. Runs once per Send to agent with the number of new batches. */
   dispatch?: (count: number) => void;
+  /** The agent of each request kind, for the board. Read on each history, so an edit needs no restart. */
+  agents?: () => AgentChoices | null;
 }) {
 
   async function handle(req: IncomingMessage) {
@@ -82,7 +84,7 @@ export function queueService({
     const queue = store();
     switch (operation.type) {
       case 'history':
-        return { commit: commit(), requests: queue.list(), batches: queue.batches.list() };
+        return { commit: commit(), requests: queue.list(), batches: queue.batches.list(), agents: agents() };
       case 'list':
         return queue.batches.list().filter(batch => batch.kind === 'agent' && batch.status === 'queued')
           .map(batch => ({ batch, requests: batch.kind === 'agent' ? batch.input.requests.map(ref => queue.get(ref)) : [] }));

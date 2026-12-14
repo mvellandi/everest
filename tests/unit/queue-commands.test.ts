@@ -16,7 +16,7 @@ const submission = { ...styleSubmission, changes: [draft] };
 const request: RequestRecord = { id: 'request-1', revision: 1, submission, status: 'queued' };
 /** Where the board keeps its drafts (`change-set.ts`). */
 const draftsKey = 'review-board:changes';
-const view = (requests: RequestRecord[] = [], batches: BatchRecord[] = []): QueueView => ({ commit: baseCommit, requests, batches });
+const view = (requests: RequestRecord[] = [], batches: BatchRecord[] = []): QueueView => ({ commit: baseCommit, requests, batches, agents: null });
 const editBatch = (status: BatchRecord['status'], reason: string | null = null): BatchRecord => ({
   seq: 1, id: 'batch-1', revision: 1, status, at: 1, attempt: 1, owner: null, expiresAt: null, candidate: null, files: [],
   head: null, commit: status === 'integrated' ? 'c'.repeat(40) : null, reason, scope: 'variant/club-web/field-quest', base: baseCommit,
