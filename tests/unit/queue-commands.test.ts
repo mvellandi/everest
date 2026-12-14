@@ -8,6 +8,7 @@ import { CloseCandidate, OpenCandidate, PlanText, QueueCommand, queueCommands } 
 import type { BatchRecord, SubmittedChange, QueueView, RequestRecord } from '../../src/workspace/review/queue/protocol.ts';
 import { fakeQueue } from '../support/fake-queue.ts';
 import { baseCommit, styleSubmission } from '../support/queue-fixtures.ts';
+import { clubWebApp } from '../../src/workspace/apps.ts';
 
 /** A draft as the board sends it: a submitted draft names the commit it was made on. */
 const draft: SubmittedChange = { ...styleSubmission.changes[0], sourceCommit: baseCommit };
@@ -20,7 +21,7 @@ const view = (requests: RequestRecord[] = [], batches: BatchRecord[] = []): Queu
 const editBatch = (status: BatchRecord['status'], reason: string | null = null): BatchRecord => ({
   seq: 1, id: 'batch-1', revision: 1, status, at: 1, attempt: 1, owner: null, expiresAt: null, candidate: null, files: [],
   head: null, commit: status === 'integrated' ? 'c'.repeat(40) : null, reason, scope: 'variant/club-web/field-quest', base: baseCommit,
-  kind: 'edit', input: { app: 'club-web', variants: ['field-quest'], styles: [], texts: [] },
+  kind: 'edit', input: { app: clubWebApp.id, variants: ['field-quest'], styles: [], texts: [] },
 });
 const ref = { id: 'batch-1', revision: 1 };
 
@@ -51,7 +52,7 @@ describe('QueueCommand', () => {
       expect(queue.types()).toEqual(['submit', 'dispatch', 'history']);
       expect(message).toMatchObject({ _tag: 'QueueUpdated', status: 'Sent to the agent.', place: 'changes', tone: 'success', cleanupFailed: false });
       const [first] = queue.sent;
-      expect(first.type === 'submit' && first.submission).toMatchObject({ authorization: 'reviewer', app: 'club-web', variant: 'field-quest', key: expect.stringMatching(/^[a-f0-9]{64}$/) });
+      expect(first.type === 'submit' && first.submission).toMatchObject({ authorization: 'reviewer', app: clubWebApp.id, variant: 'field-quest', key: expect.stringMatching(/^[a-f0-9]{64}$/) });
 
       // The same drafts give the same key, so the queue returns the same request when the board sends again.
       const again = fakeQueue({ submit: ({ submission }) => ({ ...request, submission }), dispatch: () => ({ requests: 0, batches: 0 }), history: () => view([request]) });
@@ -88,7 +89,7 @@ describe('QueueCommand', () => {
   it.effect('Save on the Edits row reports the batch result in the Save place, with its tone', () =>
     Effect.gen(function*() {
       const saved = fakeQueue({ saveEdits: () => editBatch('integrated'), history: () => view([], [editBatch('integrated')]) });
-      const input = { app: 'club-web', variants: ['field-quest'] as const, styles: [], texts: [] };
+      const input = { app: clubWebApp.id, variants: ['field-quest'] as const, styles: [], texts: [] };
       expect(yield* run(QueueCommand.make({ action: { type: 'saveEdits', input } }), saved))
         .toMatchObject({ _tag: 'QueueUpdated', place: 'save', tone: 'success', status: 'Edits saved (ccccccc).' });
 
@@ -129,10 +130,10 @@ describe('the other queue Commands', () => {
   it.effect('PlanText gives the ways to save a text, or the refusal as the row\'s error', () =>
     Effect.gen(function*() {
       const option = { handling: 'own', files: ['src/club-web/variants/field-quest/copy.ts'], variants: ['field-quest'], reason: null } as const;
-      const args = { key: 'row-1', app: 'club-web', variants: ['field-quest'] as const, before: 'Field notes' };
+      const args = { key: 'row-1', app: clubWebApp.id, variants: ['field-quest'] as const, before: 'Field notes' };
       const planned = fakeQueue({ planText: () => [option] });
       expect(yield* run(PlanText.make(args), planned)).toMatchObject({ _tag: 'TextPlanned', key: 'row-1', options: [option], error: null });
-      expect(planned.sent).toEqual([{ type: 'planText', app: 'club-web', variants: ['field-quest'], before: 'Field notes' }]);
+      expect(planned.sent).toEqual([{ type: 'planText', app: clubWebApp.id, variants: ['field-quest'], before: 'Field notes' }]);
 
       const refused = fakeQueue({ planText: () => 'The text is not in the variant.' });
       expect(yield* run(PlanText.make(args), refused)).toMatchObject({ _tag: 'TextPlanned', options: [], error: 'The text is not in the variant.' });

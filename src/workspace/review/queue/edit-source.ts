@@ -6,6 +6,7 @@ import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import postcss, { type Container } from 'postcss';
 import { QueueError, appDirectory, type StyleEdit } from './protocol.ts';
+import type { AppId } from '../../apps.ts';
 
 const pseudo: Record<StyleEdit['interaction'], string> = { base: '', hover: ':hover', focus: ':focus-visible', pressed: ':active' };
 const header = '/* Review board edits. Save on the board writes these rules (src/workspace/review/queue/edit-source.ts). */\n';
@@ -51,7 +52,7 @@ function mediaIn(container: Container, params: string) {
 }
 
 /** Writes the edits and returns the changed files, relative to the checkout. */
-export function writeStyles(checkout: string, app: string, styles: readonly StyleEdit[]) {
+export function writeStyles(checkout: string, app: AppId, styles: readonly StyleEdit[]) {
   const files: string[] = [];
   for (const variant of [...new Set(styles.map(style => style.variant))]) {
     const directory = join('src', appDirectory(app), 'variants', variant);

@@ -11,11 +11,12 @@ import * as git from '../../src/workspace/review/queue/git-candidates.ts';
 import { scopeOf } from '../../src/workspace/review/queue/scopes.ts';
 import { openQueue } from '../../src/workspace/review/queue/store.ts';
 import { styleSubmission, variantOf } from '../support/queue-fixtures.ts';
+import { clubWebApp } from '../../src/workspace/apps.ts';
 
 const quest = 'src/club-web/variants/field-quest/home.ts';
 const atlas = 'src/club-web/variants/pocket-atlas/home.ts';
 const shared = 'src/pages/program.ts';
-const edit = { app: 'club-web', variants: ['field-quest'], before: 'Field notes', after: 'Trail notes', handling: 'own' } as const;
+const edit = { app: clubWebApp.id, variants: ['field-quest'], before: 'Field notes', after: 'Trail notes', handling: 'own' } as const;
 
 let dir: string;
 let root: string;
@@ -208,7 +209,7 @@ test('one Save text for two variants makes one batch with one scope over both va
 function agentBatch(key = 'agent') {
   const request = store.submit({ ...variantOf(styleSubmission, { key }), baseCommit: git.head(root) });
   const [batch] = store.dispatch([{ scope: 'variant/club-web/field-quest', input: {
-    app: 'club-web', variants: ['field-quest'], kind: 'style', requests: [{ id: request.id, revision: request.revision }],
+    app: clubWebApp.id, variants: ['field-quest'], kind: 'style', requests: [{ id: request.id, revision: request.revision }],
   } }], git.head(root));
   return { request, batch };
 }
@@ -292,7 +293,7 @@ test('Save on the Edits row writes edits.css and the texts, and commits at once 
   commit('src/club-web/variants/field-quest/field-quest.css', '.field-quest { color: black; }\n');
   const head = run('rev-parse', 'HEAD');
   const saved = await engine.saveEdits({
-    app: 'club-web', variants: ['field-quest'], texts: [edit],
+    app: clubWebApp.id, variants: ['field-quest'], texts: [edit],
     styles: [styleEdit('#087d2f'), { ...styleEdit('1.2rem', '(max-width: 480px)'), id: 'size', property: 'font-size' }],
   });
   expect(saved).toMatchObject({ kind: 'edit', status: 'integrated', scope: 'variant/club-web/field-quest' });
@@ -304,7 +305,7 @@ test('Save on the Edits row writes edits.css and the texts, and commits at once 
   expect(run('log', '-1', '--format=%s')).toBe('Review edits (field-quest): 2 style, 1 text');
 
   // A second Save replaces the value of the same rule and keeps one import.
-  await engine.saveEdits({ app: 'club-web', variants: ['field-quest'], texts: [], styles: [styleEdit('#0a5c24')] });
+  await engine.saveEdits({ app: clubWebApp.id, variants: ['field-quest'], texts: [], styles: [styleEdit('#0a5c24')] });
   const css = read('src/club-web/variants/field-quest/edits.css');
   expect(css.match(/color:/g)).toHaveLength(1);
   expect(css).toContain('#0a5c24');
@@ -313,7 +314,7 @@ test('Save on the Edits row writes edits.css and the texts, and commits at once 
 
 test('a Save with a style outside its variants fails before the queue makes a batch or a worktree', async () => {
   const head = run('rev-parse', 'HEAD');
-  await expect(engine.saveEdits({ app: 'club-web', variants: ['field-quest'], texts: [], styles: [{ ...styleEdit('red'), variant: 'pocket-atlas' }] }))
+  await expect(engine.saveEdits({ app: clubWebApp.id, variants: ['field-quest'], texts: [], styles: [{ ...styleEdit('red'), variant: 'pocket-atlas' }] }))
     .rejects.toThrow(/pocket-atlas, which this save does not include/);
   await expect(engine.saveText({ ...edit, after: edit.before })).rejects.toThrow(/same as the old one/);
   expect(store.batches.list()).toEqual([]);
@@ -325,7 +326,7 @@ test('a variant without a root class gets its data-variant prefix; a failed save
   commit('src/club-web/variants/pocket-atlas/mount.ts', "import './pocket-atlas.css';\n");
   commit('src/club-web/variants/pocket-atlas/pocket-atlas.css', '[data-variant="pocket-atlas"] main { color: black; }\n');
   const failing = batchEngine({ root, store: () => store, worktrees: join(dir, 'worktrees'), checks: () => 'Typecheck failed.' });
-  const input = { app: 'club-web', variants: ['pocket-atlas'] as [string], texts: [], styles: [{ ...styleEdit('red'), variant: 'pocket-atlas' }] };
+  const input = { app: clubWebApp.id, variants: ['pocket-atlas'] as [string], texts: [], styles: [{ ...styleEdit('red'), variant: 'pocket-atlas' }] };
   const failed = await failing.saveEdits(input);
   expect(failed).toMatchObject({ status: 'failed', reason: 'Typecheck failed.' });
   const saved = await engine.saveEdits(input);

@@ -1,5 +1,6 @@
 import { UiSchema } from 'effect/ui';
 import { Schema } from 'effect';
+import { AppId } from '../apps';
 import { Space, ViewId, Width } from './board-state';
 import { LocalDraft, Scope } from './change-set';
 import { FrameEvent, PinPlace } from './preview-frame';
@@ -21,7 +22,7 @@ export const Message = UiSchema.TaggedEnum({
   ZoomReset: {},
   FitAll: {},
   /** Zooms to an app's frame. The panel then shows the changes of that app. */
-  FrameChosen: { app: Schema.String },
+  FrameChosen: { app: AppId },
   Arrow: { direction: Schema.Literals(['left', 'right', 'up', 'down']) },
   TileFocused: { key: Schema.String },
   TileOpened: { key: Schema.String },
@@ -29,7 +30,7 @@ export const Message = UiSchema.TaggedEnum({
   PageEscaped: {},
   TileClosed: {},
   PlayChosen: { play: Schema.Boolean },
-  AppChanged: { app: Schema.String },
+  AppChanged: { app: AppId },
   VariantToggled: { id: Schema.String, enabled: Schema.Boolean },
   WidthChanged: { width: Width },
   StartedPreview: { url: Schema.String },

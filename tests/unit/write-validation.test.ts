@@ -3,10 +3,11 @@
 import { describe, expect, it } from 'vitest';
 import { styleProblem, validateEdits, validateSubmission, validateTextEdit, type EditInput } from '../../src/workspace/review/queue/protocol.ts';
 import { styleSubmission, variantOf } from '../support/queue-fixtures.ts';
+import { clubWebApp, emailApp, twitterApp } from '../../src/workspace/apps.ts';
 
 const style = { id: 'color', updatedAt: '2026-12-13T10:00:00Z', variant: 'field-quest', rule: '.book-hero .intro', media: '', interaction: 'base' as const, property: 'color', value: '#486552' };
-const text = { app: 'club-web', variants: ['field-quest'] as [string], before: 'Field notes', after: 'Trail notes', handling: 'own' as const };
-const edits = (change: Partial<EditInput>): EditInput => ({ app: 'club-web', variants: ['field-quest'], styles: [style], texts: [], ...change });
+const text = { app: clubWebApp.id, variants: ['field-quest'] as [string], before: 'Field notes', after: 'Trail notes', handling: 'own' as const };
+const edits = (change: Partial<EditInput>): EditInput => ({ app: clubWebApp.id, variants: ['field-quest'], styles: [style], texts: [], ...change });
 
 describe('write validation', () => {
   it('accepts a valid Save, Save text, and submission', () => {
@@ -27,7 +28,7 @@ describe('write validation', () => {
   it('keeps every style and text of a Save inside its declared variants', () => {
     expect(() => validateEdits(edits({ styles: [{ ...style, variant: 'pocket-atlas' }] }))).toThrow(/pocket-atlas, which this save does not include/);
     expect(() => validateEdits(edits({ styles: [], texts: [{ ...text, variants: ['field-quest', 'pocket-atlas'] }] }))).toThrow(/pocket-atlas/);
-    expect(() => validateEdits(edits({ styles: [], texts: [{ ...text, app: 'twitter' }] }))).toThrow(/belongs to twitter, not club-web/);
+    expect(() => validateEdits(edits({ styles: [], texts: [{ ...text, app: twitterApp.id }] }))).toThrow(/belongs to twitter, not club-web/);
     expect(() => validateEdits(edits({ styles: [style, style] }))).toThrow(/unique/);
     expect(() => validateEdits(edits({ styles: [{ ...style, rule: '.a } .b {' }] }))).toThrow(/single selector/);
     expect(() => validateEdits(edits({ styles: [], texts: [] }))).toThrow(/No edits/);
@@ -36,7 +37,7 @@ describe('write validation', () => {
   it('refuses variant IDs that could leave the variant folder, and apps without review support', () => {
     expect(() => validateEdits(edits({ variants: ['../../..'], styles: [] , texts: [{ ...text, variants: ['../../..'] }] }))).toThrow(/Invalid variant ID/);
     expect(() => validateTextEdit({ ...text, variants: ['field-quest', 'field-quest'] })).toThrow(/once/);
-    expect(() => validateTextEdit({ ...text, app: 'Email' })).toThrow(/does not support/);
+    expect(() => validateTextEdit({ ...text, app: emailApp.id })).toThrow(/does not support/);
     expect(() => validateSubmission(variantOf(styleSubmission, { key: 'bad', variant: '../x' }))).toThrow(/Invalid variant ID/);
   });
 });

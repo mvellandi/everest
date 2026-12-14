@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, expect, test } from 'vitest';
 import { planText, saveText, textWrites } from '../../src/workspace/review/queue/text-source.ts';
+import { clubWebApp } from '../../src/workspace/apps.ts';
 
 const roots: string[] = [];
 afterEach(() => roots.splice(0).forEach(root => rmSync(root, { recursive: true, force: true })));
@@ -22,7 +23,7 @@ function checkout(files: Record<string, string>) {
 }
 const read = (root: string, path: string) => readFileSync(join(root, path), 'utf8');
 const edit = (selected: string[], before: string, handling: 'own' | 'shared' | 'override' | 'data', after = 'New') =>
-  ({ app: 'club-web', variants: selected as [string, ...string[]], before, after, handling });
+  ({ app: clubWebApp.id, variants: selected as [string, ...string[]], before, after, handling });
 
 test('text in each variant own file: one edit per variant, and the own file wins over a shared one', () => {
   const root = checkout({

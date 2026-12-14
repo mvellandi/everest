@@ -1,9 +1,10 @@
 import { Schema } from 'effect';
 import { expect, test } from 'vitest';
 import { LocalDraft, changeKey, changesCss, textDrafts, textGroups, upsertChange } from '../../src/workspace/review/change-set.ts';
+import { clubWebApp } from '../../src/workspace/apps.ts';
 
 const change = (interaction: LocalDraft['scope']['interaction'], after: string): LocalDraft => ({
-  id: interaction, updatedAt: '2026-12-02T10:00:00Z', app: 'club-web', variant: 'pocket-atlas', variantName: 'Pocket Atlas',
+  id: interaction, updatedAt: '2026-12-02T10:00:00Z', app: clubWebApp.id, variant: 'pocket-atlas', variantName: 'Pocket Atlas',
   routeId: 'home', path: '/', url: '/club-web/#/', scenario: null, viewport: { width: 390, height: 844 },
   element: {
     reviewId: null, reviewKey: null, anchor: 'main', path: 'div > a.button', similar: null, classed: null, label: 'main › a.button',

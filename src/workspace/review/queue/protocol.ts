@@ -1,6 +1,6 @@
 import { Schema } from 'effect';
 import { LocalDraft, Theme, mediaOptions } from '../change-set.ts';
-import { AppRef, appById, appIdOf } from '../../apps.ts';
+import { AppRef, appById, type AppId } from '../../apps.ts';
 import { editableProperties } from '../properties.ts';
 
 export const queuePath = '/__review_queue';
@@ -49,10 +49,10 @@ export const changeKind = (change: Pick<SubmittedChange, 'style' | 'note'>): Req
   change.note?.trim() ? 'note' : change.style ? 'style' : 'text';
 /**
  * The app's folder under src/ for an app ID, from the app registry (src/workspace/apps.ts): "club-web" → "club-web",
- * "twitter" → "twitter". An app name from an earlier record also works. Only an app with review support has one.
+ * "twitter" → "twitter". Only an app with review support has one.
  */
-export function appDirectory(app: string) {
-  const record = appById(appIdOf(app));
+export function appDirectory(app: AppId) {
+  const record = appById(app);
   if (!record || record.support !== 'review') throw new QueueError(`The review queue does not support the app ${app}.`, 409);
   return record.source.slice('src/'.length);
 }

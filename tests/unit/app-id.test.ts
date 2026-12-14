@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Schema } from 'effect';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { AppRef, appIdOf } from '../../src/workspace/apps.ts';
+import { AppRef, appIdOf, clubWebApp, emailApp } from '../../src/workspace/apps.ts';
 import { LocalDraft } from '../../src/workspace/review/change-set.ts';
 import { appDirectory, decode, Submission } from '../../src/workspace/review/queue/protocol.ts';
 import { openQueue } from '../../src/workspace/review/queue/store.ts';
@@ -30,9 +30,11 @@ describe('app ID', () => {
     expect(appIdOf('club-web')).toBe('club-web');
     expect(appIdOf('Unknown')).toBe('Unknown');
     expect(Schema.decodeUnknownSync(AppRef)('Club Web')).toBe('club-web');
-    expect(Schema.encodeSync(AppRef)('club-web')).toBe('club-web');
-    expect(appDirectory('club-web')).toBe('club-web');
-    expect(() => appDirectory('email')).toThrow('does not support the app email');
+    expect(Schema.encodeSync(AppRef)(clubWebApp.id)).toBe('club-web');
+    // A value that is neither an app name nor an app ID does not decode.
+    expect(() => Schema.decodeUnknownSync(AppRef)('Unknown App')).toThrow();
+    expect(appDirectory(clubWebApp.id)).toBe('club-web');
+    expect(() => appDirectory(emailApp.id)).toThrow('does not support the app email');
   });
 
   it('loads a local draft and decodes a request that has the app name', () => {

@@ -2,7 +2,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { expect, test } from 'vitest';
 import { Schema } from 'effect';
-import { apps, twitterApp, variantFolder } from '../../src/workspace/apps.ts';
+import { apps, clubWebApp, emailApp, twitterApp, variantFolder } from '../../src/workspace/apps.ts';
 import { experiences } from '../../src/workspace/experiences.dev.ts';
 import type { ExperienceManifest } from '../../src/workspace/manifest.ts';
 import type { LocalDraft } from '../../src/workspace/review/change-set.ts';
@@ -19,10 +19,10 @@ const disk: Files = {
 };
 
 test('Save and the queue find each review app\'s source folder from the app registry', () => {
-  expect(appDirectory('Club Web')).toBe('club-web');
-  expect(appDirectory('Twitter profile')).toBe('twitter');
+  expect(appDirectory(clubWebApp.id)).toBe('club-web');
+  expect(appDirectory(twitterApp.id)).toBe('twitter');
   expect(existsSync(variantFolder(twitterApp, 'live-desk'))).toBe(true);
-  expect(() => appDirectory('Email')).toThrow('does not support the app Email');
+  expect(() => appDirectory(emailApp.id)).toThrow('does not support the app email');
 });
 
 test('the registered apps meet the review contract; the default Twitter design cannot be saved', () => {

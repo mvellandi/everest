@@ -12,6 +12,7 @@
 import { existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { basename, join, relative, sep } from 'node:path';
 import { QueueError, appDirectory, type TextEdit, type TextOption } from './protocol.ts';
+import type { AppId } from '../../apps.ts';
 
 const extensions = ['.ts', '.json'];
 
@@ -48,13 +49,13 @@ type Location = { variant: string; match: Match; own: boolean };
 type Write = { file: string; path: string; content: string };
 
 /** The variants of an app: the directories under src/<app>/variants. */
-function appVariants(root: string, app: string) {
+function appVariants(root: string, app: AppId) {
   const directory = join(root, 'src', appDirectory(app), 'variants');
   return existsSync(directory) ? readdirSync(directory, { withFileTypes: true }).filter(entry => entry.isDirectory()).map(entry => entry.name).sort() : [];
 }
 
 /** Every literal of the text that the variant sees: in its own directory, and in the shared source. */
-function visible(root: string, app: string, variant: string, before: string) {
+function visible(root: string, app: AppId, variant: string, before: string) {
   const src = join(root, 'src');
   const own = join(src, appDirectory(app), 'variants', variant) + sep;
   const matches = sourceFiles(src)
@@ -68,7 +69,7 @@ function visible(root: string, app: string, variant: string, before: string) {
 }
 
 /** The one literal of the text that the variant sees. Throws with a reason when there is none or more than one. */
-function locate(root: string, app: string, variant: string, before: string): Location {
+function locate(root: string, app: AppId, variant: string, before: string): Location {
   const { own: mine, shared } = visible(root, app, variant, before);
   const chosen = mine.length ? mine : shared;
   if (chosen.length === 0) throw new QueueError(`"${before}" is not a string literal in src/.`, 409);
@@ -98,14 +99,14 @@ function copyKey(match: Match) {
   return /(\w+):\s*$/.exec(match.source.slice(0, match.source.indexOf(match.literal)))?.[1] ?? null;
 }
 
-const variantCopy = (root: string, app: string, variant: string) => join(root, 'src', appDirectory(app), 'variants', variant, 'copy.ts');
-const overrides = (root: string, app: string, variant: string, key: string) => {
+const variantCopy = (root: string, app: AppId, variant: string) => join(root, 'src', appDirectory(app), 'variants', variant, 'copy.ts');
+const overrides = (root: string, app: AppId, variant: string, key: string) => {
   const file = variantCopy(root, app, variant);
   return existsSync(file) && new RegExp(`\\b${key}:`).test(readFileSync(file, 'utf8'));
 };
 
 /** Adds the shared text's key, with the new text, to the variant's copy.ts. */
-function copyOverride(root: string, app: string, variant: string, key: string, after: string): Write {
+function copyOverride(root: string, app: AppId, variant: string, key: string, after: string): Write {
   const file = variantCopy(root, app, variant);
   const path = relative(root, file);
   if (!existsSync(file)) throw new QueueError(`The variant ${variant} has no copy.ts.`, 409);

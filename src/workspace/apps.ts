@@ -46,12 +46,13 @@ export const appById = (id: string) => apps.find(app => app.id === id) ?? null;
 export const appIdOf = (value: string) => appNamed(value)?.id ?? value;
 
 /**
- * The `app` field of a change, a queue request, a batch, and the board URL: an app ID. Decoding converts an app name
- * from an earlier record to its ID, so that local drafts and queue records keep working (no data is rewritten).
+ * The `app` field of a change, a queue request, a batch, and the board URL: an app ID (`AppId`). Decoding converts an
+ * app name from an earlier record to its ID, so that local drafts and queue records keep working (no data is
+ * rewritten). A value that is neither a name nor an ID does not decode.
  */
-export const AppRef = Schema.String.check(Schema.isPattern(/\S/)).pipe(Schema.decode({
+export const AppRef = Text.pipe(Schema.decodeTo(AppId, {
   decode: SchemaGetter.transform(appIdOf),
-  encode: SchemaGetter.transform(appIdOf),
+  encode: SchemaGetter.passthrough(),
 }));
 
 /** The folder of a variant's own files. Save writes its `edits.css` there; an agent's variant scope is this folder. */

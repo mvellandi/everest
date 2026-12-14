@@ -3,6 +3,7 @@ import { Html, HtmlCommand, HtmlSubscription } from 'effect/ui/html';
 import { Effect, Queue, Schema, Stream } from 'effect';
 import { Columns2, ExternalLink, Map as MapIcon, Maximize, Monitor, MousePointer2, Play, Smartphone, SquareMousePointer, Tablet, X, ZoomIn, ZoomOut, type IconNode } from 'lucide';
 import { icon } from '../../ui/icon';
+import type { AppId } from '../apps';
 import { Message } from './board-message';
 import {
   Board, Width, activeGroups, appFor, apps, clearSelection, currentAction, defaultScope, findChange, focusFor, frameUrl,
@@ -264,7 +265,7 @@ function toMap(model: Board): Board {
   return { ...opened, request, requestToken: request?.token ?? model.requestToken, map: { ...opened.map, used: request?.action != null } };
 }
 
-function chooseApp(model: Board, app: string): Board {
+function chooseApp(model: Board, app: AppId): Board {
   if (model.view === 'map') {
     const frame = layouts[model.width].frames.find(frame => frame.id === app);
     const closed = closePage(model);
@@ -797,7 +798,7 @@ export const ReviewBoard = Html.component({
           id: 'view', label: 'View', value: onMap ? 'map' : 'compare', choices: [...viewChoices],
           choose: value => Message.ViewChosen({ view: value === 'map' ? 'map' : 'compare' }),
         }),
-        apps.length > 1 && h.label('App', h.select.value(app).on('change', ({ value }) => Message.AppChanged({ app: value }))
+        apps.length > 1 && h.label('App', h.select.value(app).on('change', ({ value }) => Message.AppChanged({ app: appFor(value).id }))
           .children(apps.map(entry => h.option.attr('value', entry.id).children(entry.name)))),
         !onMap && h.fieldset.key('variants').children(
           h.legend('Variants'),

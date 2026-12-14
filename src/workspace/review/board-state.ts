@@ -1,4 +1,5 @@
 import { Schema } from 'effect';
+import { AppId, appIdOf } from '../apps';
 import { experiences } from '../experiences.dev';
 import { StateAction, sameSteps, type PreviewGroup, type StateSteps } from '../manifest';
 import { LocalDraft, Scope, changeKind, textScope } from './change-set';
@@ -18,13 +19,15 @@ export const apps = experiences
 export const defaultScope: Scope = { instances: 'one', media: '', interaction: 'base' };
 export const initialGroupIds = (app: typeof apps[number]) => app.groups.slice(0, 2).map(group => group.id);
 /** The app for an app ID. A board URL from before 2026-12-13 names the app (`?app=Club Web`); that works too. */
-export const appFor = (app: string | null) => apps.find(entry => entry.id === app || entry.name === app) ?? apps[0];
+/** The app with the ID, or the first app. */
+export const appFor = (app: string | null) => apps.find(entry => entry.id === app) ?? apps[0];
 /** With `variants`, the URL opens Compare. Without it, the Map. */
 export function readBoard(url: URL) {
   const query = url.searchParams;
   const [x, y, zoom] = (query.get('camera') ?? '').split(',').map(Number);
   const camera = { x, y, zoom };
-  const app = appFor(query.get('app'));
+  // A board URL from before 2026-12-13 names the app: read it as the app's ID, as stored records are.
+  const app = appFor(appIdOf(query.get('app') ?? ''));
   const ids = query.get('variants')?.split(',').filter(id => app.groups.some(group => group.id === id));
   const width = Number(query.get('width'));
   return {
@@ -43,7 +46,7 @@ export const Space = Schema.Literals(['padding', 'margin']);
 export const ViewId = Schema.Literals(['map', 'compare']);
 const boardFields = {
   view: ViewId,
-  app: Schema.String,
+  app: AppId,
   variants: Schema.Array(Schema.String),
   width: Width,
   path: Schema.String,

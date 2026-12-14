@@ -1,5 +1,6 @@
 // The map layout and camera, as pure functions. World units are CSS pixels at camera zoom 1.
 // The layout comes from the launcher manifests: one frame per app, one row per variant, one tile per named preview.
+import type { AppId } from '../../apps';
 import type { ExperienceManifest } from '../../manifest';
 import { previewName } from '../../manifest';
 
@@ -20,7 +21,7 @@ const rowGap = 48;
 export interface Tile extends Box {
   readonly key: string;
   /** The app ID, and the name that people see. */
-  readonly app: string;
+  readonly app: AppId;
   readonly appName: string;
   /** The variant's name and ID. The ID is null for a page that the board cannot edit. */
   readonly variant: string;

@@ -1,5 +1,6 @@
 import { Command } from 'effect/ui';
 import { Effect, Layer, Schema } from 'effect';
+import { AppId } from '../../apps';
 import { Message } from '../board-message';
 import { loadChanges, saveChanges, type LocalDraft, type State } from '../change-set';
 import { ReviewQueue } from './client';
@@ -224,7 +225,7 @@ export class QueueCommand extends Command.Service<QueueCommand>()('ReviewQueueAc
 
 /** Asks the queue where a text is and how Save can change it. */
 export class PlanText extends Command.Service<PlanText>()('PlanReviewText', {
-  args: { key: Schema.String, app: Schema.String, variants: Schema.NonEmptyArray(Schema.String), before: Schema.String },
+  args: { key: Schema.String, app: AppId, variants: Schema.NonEmptyArray(Schema.String), before: Schema.String },
   success: Message,
 }) {
   static readonly layer = this.toLayer(Effect.gen(function*() {

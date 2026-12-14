@@ -11,7 +11,6 @@ import { writeStyles } from './edit-source.ts';
 import type { openQueue } from './store.ts';
 import { scopeOf, type Scope } from './scopes.ts';
 import { planText, saveText, textWrites } from './text-source.ts';
-import { appIdOf } from '../../apps.ts';
 
 type Store = ReturnType<typeof openQueue>;
 type Ref = { id: string; revision: number };
@@ -169,11 +168,10 @@ export function batchEngine(options: {
   }
 
   /**
-   * Save on the Edits row. A failed, blocked, or stale edit batch of the app is replaced; a running one refuses. The queue
-   * server decodes `app` to an app ID (`AppRef`); a direct caller can still pass an app name.
+   * Save on the Edits row. A failed, blocked, or stale edit batch of the app is replaced; a running one refuses. `app`
+   * is an app ID: the queue server decodes an app name from an earlier record to its ID (`AppRef`).
    */
-  async function saveEdits(raw: EditInput) {
-    const input = { ...raw, app: appIdOf(raw.app), texts: raw.texts.map(text => ({ ...text, app: appIdOf(text.app) })) };
+  async function saveEdits(input: EditInput) {
     validateEdits(input);
     for (const batch of store().batches.list()) {
       if (batch.kind !== 'edit' || batch.input.app !== input.app) continue;
@@ -248,15 +246,13 @@ export function batchEngine(options: {
 
   return {
     /** Where a text is and the ways a Save can change it. Reads the checkout only. */
-    planText: (raw: Pick<TextEdit, 'app' | 'variants' | 'before'>) => {
-      const edit = { ...raw, app: appIdOf(raw.app) };
+    planText: (edit: Pick<TextEdit, 'app' | 'variants' | 'before'>) => {
       appDirectory(edit.app);
       checkVariants(edit.variants);
       return planText(root, edit);
     },
     /** Makes a text batch and its candidate. An edit that cannot apply is refused before a batch exists. */
-    saveText: (raw: TextEdit) => serial(() => {
-      const edit = { ...raw, app: appIdOf(raw.app) };
+    saveText: (edit: TextEdit) => serial(() => {
       validateTextEdit(edit);
       const { scope: name } = textWrites(root, edit);
       return applyText(store().batches.create({ kind: 'text', scope: name, base: git.head(root), input: edit }));

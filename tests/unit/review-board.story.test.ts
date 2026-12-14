@@ -15,6 +15,7 @@ import { CloseCandidate, OpenCandidate, QueueCommand } from '../../src/workspace
 import { frameKey, layouts } from '../../src/workspace/review/map/map-state.ts';
 import type { BatchRecord, SubmittedChange, QueueView, RequestRecord } from '../../src/workspace/review/queue/protocol.ts';
 import { baseCommit, styleSubmission } from '../support/queue-fixtures.ts';
+import { clubWebApp, twitterApp } from '../../src/workspace/apps.ts';
 
 const props = {
   base: 'http://localhost:5173/', initial: readBoard(new URL('http://localhost:5173/review/?app=club-web')), changes: [], openedCommit: null,
@@ -27,7 +28,7 @@ const candidate = 'd'.repeat(40);
 const agentBatch = (status: BatchRecord['status']): BatchRecord => ({
   ...ref, seq: 1, status, at: 1, attempt: 1, owner: null, expiresAt: null, candidate, files: ['src/club-web/variants/field-quest/edits.css'],
   head: null, commit: null, reason: null, scope: 'variant/club-web/field-quest', base: baseCommit,
-  kind: 'agent', input: { app: 'club-web', variants: ['field-quest'], kind: 'style', requests: [{ id: request.id, revision: 1 }] },
+  kind: 'agent', input: { app: clubWebApp.id, variants: ['field-quest'], kind: 'style', requests: [{ id: request.id, revision: 1 }] },
 });
 const view = (requests: RequestRecord[] = [], batches: BatchRecord[] = []): QueueView => ({ commit: baseCommit, requests, batches, agents: null });
 const updated = (queue: QueueView, place: 'sync' | 'changes' | 'save', status = '') =>
@@ -156,7 +157,7 @@ it.effect('Reveal selects the recorded instance, also of a change for every inst
 
     // A pin on the Map can reveal a change of the other app.
     const variant = appFor('twitter').groups[0]!.id;
-    shareUrl(s.send(Message.Reveal({ change: { ...draft, app: 'twitter', variant, path: '/', routeId: null } })));
+    shareUrl(s.send(Message.Reveal({ change: { ...draft, app: twitterApp.id, variant, path: '/', routeId: null } })));
     expect(s.model.app).toBe('twitter');
     expect(s.model.request).toMatchObject({ variant });
     s.expectNone();
