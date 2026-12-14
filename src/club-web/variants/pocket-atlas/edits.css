@@ -12,3 +12,6 @@
 [data-variant="pocket-atlas"] .narrow > section.section.rule:nth-of-type(1) > p.intro {
     max-width: none
 }
+[data-variant="pocket-atlas"] .tabs-panel > section > div:nth-of-type(1) > div.player > div > h2 {
+    color: #ebeae5
+}
