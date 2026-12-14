@@ -9,6 +9,13 @@ export const candidatePrefix = '/__candidate/';
 export const candidatePath = (batch: string) => `${candidatePrefix}${encodeURIComponent(batch)}/`;
 export const Commit = Schema.String.check(Schema.isPattern(/^[a-f0-9]{40}(?:[a-f0-9]{24})?$/));
 const NonEmpty = Schema.String.check(Schema.isPattern(/\S/));
+/**
+ * A variant ID as the manifests write it, for example `field-quest`. It becomes part of a folder path and a write scope,
+ * so every queue input and stored record refuses any other form when it is decoded.
+ */
+export const VariantId = Schema.String.check(Schema.isPattern(/^[a-z][a-z0-9-]*$/));
+/** One or more variant IDs. */
+const VariantIds = Schema.NonEmptyArray(VariantId);
 const Revision = Schema.Int.check(Schema.isGreaterThan(0));
 export const Reference = Schema.Struct({ id: NonEmpty, revision: Revision });
 /**
@@ -36,7 +43,7 @@ export const Submission = Schema.Struct({
   /** A request for a shared change that a blocked variant batch needs (Request shared change). */
   scope: Schema.optionalKey(Schema.Literal('shared')),
   app: AppRef,
-  variant: NonEmpty,
+  variant: VariantId,
   changes: Schema.Array(SubmittedChange).check(Schema.isMinLength(1)),
 });
 export type Submission = typeof Submission.Type;
@@ -75,19 +82,19 @@ export const TextOption = Schema.Struct({
 export type TextOption = typeof TextOption.Type;
 /** A text edit from the board's Changes section: one text in the selected variants, saved one way. */
 export const TextEdit = Schema.Struct({
-  app: AppRef, variants: Schema.NonEmptyArray(NonEmpty), before: NonEmpty, after: NonEmpty,
+  app: AppRef, variants: VariantIds, before: NonEmpty, after: NonEmpty,
   handling: Schema.Literals(['own', 'shared', 'override', 'data']),
 });
 export type TextEdit = typeof TextEdit.Type;
 /** One style draft that Save writes to the variant's edits.css (edit-source.ts). `rule` has no variant prefix. */
 export const StyleEdit = Schema.Struct({
-  id: NonEmpty, updatedAt: NonEmpty, variant: NonEmpty, rule: NonEmpty, media: Schema.String,
+  id: NonEmpty, updatedAt: NonEmpty, variant: VariantId, rule: NonEmpty, media: Schema.String,
   interaction: Schema.Literals(['base', 'hover', 'focus', 'pressed']), property: NonEmpty, value: NonEmpty,
 });
 export type StyleEdit = typeof StyleEdit.Type;
 /** The reviewer's edits of one app that one Save writes and commits without a Compare: styles and exact texts. */
 export const EditInput = Schema.Struct({
-  app: AppRef, variants: Schema.NonEmptyArray(NonEmpty), styles: Schema.Array(StyleEdit), texts: Schema.Array(TextEdit),
+  app: AppRef, variants: VariantIds, styles: Schema.Array(StyleEdit), texts: Schema.Array(TextEdit),
 });
 export type EditInput = typeof EditInput.Type;
 /** Batch statuses. specs/README.md defines them for the job protocol and its traces. */
@@ -105,7 +112,7 @@ export const BatchEvent = Schema.Struct({
 export type BatchEvent = typeof BatchEvent.Type;
 /** The requests of an agent batch: one kind, one write scope, one app. */
 export const AgentInput = Schema.Struct({
-  app: AppRef, variants: Schema.NonEmptyArray(NonEmpty), kind: RequestKind, requests: Schema.NonEmptyArray(Reference),
+  app: AppRef, variants: VariantIds, kind: RequestKind, requests: Schema.NonEmptyArray(Reference),
 });
 export type AgentInput = typeof AgentInput.Type;
 /**
@@ -171,8 +178,9 @@ export function decode<S extends Schema.Decoder<unknown>>(schema: S, input: unkn
 
 // One set of field checks for every write path: submit (validateSubmission), Save on the Edits row (validateEdits),
 // and Save text (validateTextEdit). The queue runs them before it makes a worktree, so a bad edit fails with a reason
-// instead of a blocked candidate.
-const variantId = /^[a-z][a-z0-9-]*$/;
+// instead of a blocked candidate. The form of a variant ID is in the schemas (`VariantId`). The property and the width
+// range are checked here, not in the schemas: the editable properties can change, and a stored record must still decode.
+// The queue server also checks that each variant is registered in the app's manifest (plugin.ts).
 /** Text that would end a declaration or a rule, or open a comment, in the edits.css that Save writes. */
 const breaksCss = /[{};]|\/\*|\*\//;
 
@@ -185,17 +193,14 @@ export function styleProblem(style: { property: string; value: string; media: st
   return null;
 }
 
-/** Variant IDs as the manifests write them, each once. A variant ID becomes part of a path, so it is checked first. */
+/** Each variant once. */
 export function checkVariants(variants: readonly string[]) {
-  const wrong = variants.find(variant => !variantId.test(variant));
-  if (wrong !== undefined) throw new QueueError(`Invalid variant ID ${wrong}.`);
   if (new Set(variants).size !== variants.length) throw new QueueError('Each variant is named once.');
 }
 
 export function validateSubmission(submission: Submission) {
   const { app, variant, changes } = submission;
   appDirectory(app);
-  checkVariants([variant]);
   if (new Set(changes.map(change => change.id)).size !== changes.length) throw new QueueError('Draft IDs must be unique.');
   if (new Set(changes.map(changeKind)).size !== 1) throw new QueueError('A request has one kind of change: text, style, or note.');
   if (submission.scope === 'shared' && changeKind(changes[0]) !== 'note') throw new QueueError('A shared change request is a note.');
@@ -255,7 +260,7 @@ export const Operation = Schema.Union([
   /** The worker cannot make a candidate, for example because the change needs a shared file. */
   Schema.Struct({ type: Schema.Literal('blockBatch'), ref: Reference, token: NonEmpty, reason: NonEmpty }),
   /** Where a text is and the ways a Save can change it in the selected variants. Reads the checkout only. */
-  Schema.Struct({ type: Schema.Literal('planText'), app: AppRef, variants: Schema.NonEmptyArray(NonEmpty), before: NonEmpty }),
+  Schema.Struct({ type: Schema.Literal('planText'), app: AppRef, variants: VariantIds, before: NonEmpty }),
   /** Save on the Edits row: the queue writes the styles and texts in its own worktree, then commits them to main. */
   Schema.Struct({ type: Schema.Literal('saveEdits'), input: EditInput }),
   /** Makes a text batch: the queue applies the edit in its own worktree (see text-source.ts). Verify commits it. */

@@ -26,7 +26,7 @@ type Client = Awaited<ReturnType<typeof start>>;
 async function start(agents: AgentChoices | null = null) {
   const queue = openQueue(join(dir, 'queue.sqlite'));
   const handle = queueService({
-    store: () => queue, commit: () => commit, includes: tested => tested === commit || ancestors.includes(tested), loadPreviewValidator: async () => () => {},
+    store: () => queue, commit: () => commit, includes: tested => tested === commit || ancestors.includes(tested), loadRegistry: async () => ({ checkPreview: () => {}, checkVariants: () => {} }),
     batches: {
       planText: unused, saveText: unused, saveEdits: unused, verify: unused, reject: unused, resubmit: async ref => queue.batches.resubmit(ref, commit), claim: unused, report: unused, block: unused,
       workspace: () => null, withdraw: async ref => queue.batches.withdraw(ref),

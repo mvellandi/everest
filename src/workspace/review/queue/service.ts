@@ -37,14 +37,24 @@ function agentGroups(requests: readonly RequestRecord[]) {
   });
 }
 
+/** The checks of a queue input against the app manifests. */
+export type Registry = {
+  checkPreview: (app: string, variant: string, url: string) => void;
+  checkVariants: (app: string, variants: readonly string[]) => void;
+};
+
 export function queueService({
-  store, commit, includes, loadPreviewValidator, batches, candidates, changed = () => {}, dispatch = () => {}, agents = () => null,
+  store, commit, includes, loadRegistry, batches, candidates, changed = () => {}, dispatch = () => {}, agents = () => null,
 }: {
   store: () => ReturnType<typeof openQueue>;
   commit: () => string;
   /** Tells whether the checkout contains the given commit. */
   includes: (tested: string) => boolean;
-  loadPreviewValidator: () => Promise<(app: string, variant: string, url: string) => void>;
+  /**
+   * The checks against the app manifests, which the development server loads: a variant is registered in its app, and
+   * a change's URL is that variant's preview. Each throws a QueueError.
+   */
+  loadRegistry: () => Promise<Registry>;
   /** Runs text batches: Save text, Verify, Reject. */
   batches: Pick<ReturnType<typeof batchEngine>,
     'planText' | 'saveText' | 'saveEdits' | 'verify' | 'reject' | 'withdraw' | 'resubmit' | 'claim' | 'report' | 'block' | 'workspace'>;
@@ -89,13 +99,13 @@ export function queueService({
         return queue.batches.list().filter(batch => batch.kind === 'agent' && batch.status === 'queued')
           .map(batch => ({ batch, requests: batch.kind === 'agent' ? batch.input.requests.map(ref => queue.get(ref)) : [] }));
       case 'submit': {
-        const validatePreview = await loadPreviewValidator();
+        const registry = await loadRegistry();
         const request = queue.submit(operation.submission, submission => {
           if (submission.baseCommit !== commit()) throw new QueueError('The checkout changed. Reload the board and submit again.', 409);
           if (submission.changes.some(change => change.sourceCommit !== undefined && !includes(change.sourceCommit))) {
             throw new QueueError('A change was recorded on a commit that this checkout does not include. Select its element again.', 409);
           }
-          for (const change of submission.changes) validatePreview(submission.app, submission.variant, change.url);
+          for (const change of submission.changes) registry.checkPreview(submission.app, submission.variant, change.url);
         });
         return request;
       }
@@ -116,12 +126,15 @@ export function queueService({
       case 'blockBatch':
         return batches.block(operation.ref, operation.token, operation.reason);
       case 'planText':
+        (await loadRegistry()).checkVariants(operation.app, operation.variants);
         return batches.planText(operation);
       case 'saveText': {
         const { type: _type, ...edit } = operation;
+        (await loadRegistry()).checkVariants(edit.app, edit.variants);
         return batches.saveText(edit);
       }
       case 'saveEdits':
+        (await loadRegistry()).checkVariants(operation.input.app, operation.input.variants);
         return batches.saveEdits(operation.input);
       case 'verifyBatch': {
         const batch = await batches.verify(operation.ref, operation.candidate);

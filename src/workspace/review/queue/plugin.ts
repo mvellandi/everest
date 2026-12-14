@@ -42,6 +42,13 @@ function validatePreview(experiences: readonly ExperienceManifest[], app: string
   }
 }
 
+/** Each variant is registered in the app's manifest with a preview entry. */
+export function checkRegistered(experiences: readonly ExperienceManifest[], app: string, variants: readonly string[]) {
+  const groups = experiences.find(entry => entry.id === app)?.previews ?? [];
+  const unknown = variants.find(variant => !groups.some(group => group.id === variant && group.entry));
+  if (unknown !== undefined) throw new QueueError(`${unknown} is not a registered variant of ${app}.`);
+}
+
 export function reviewQueuePlugin(root: string): Plugin {
   const commit = () => execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
   const includes = (tested: string) => {
@@ -161,9 +168,12 @@ export function reviewQueuePlugin(root: string): Plugin {
           },
         } : engine,
         changed: () => server.ws.send({ type: 'custom', event: queueChangedEvent }),
-        loadPreviewValidator: async () => {
+        loadRegistry: async () => {
           const { experiences } = await server.ssrLoadModule('/src/workspace/experiences.dev.ts');
-          return (app, variant, url) => validatePreview(experiences, app, variant, url);
+          return {
+            checkPreview: (app, variant, url) => validatePreview(experiences, app, variant, url),
+            checkVariants: (app, variants) => checkRegistered(experiences, app, variants),
+          };
         },
       }));
     },
