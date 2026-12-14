@@ -8,7 +8,7 @@ import type { Program } from '../data/domain';
 import { icon } from '../ui/icon';
 import { backLink, buttonClass, buttonLink, errorState, loadingGrid, pageIntro } from '../ui/page';
 import { SelectField } from '../ui/select-field';
-import { CopySchema, programTabs, type Copy } from './copy';
+import { CopySchema, playLabel, programTabs, type Copy } from './copy';
 
 const PlayerMessage = UiSchema.TaggedEnum({ Toggled: {} });
 const DemoPlayer = Html.component({
@@ -37,6 +37,7 @@ const LiveMessage = UiSchema.TaggedEnum({
 });
 const retry = Command.make('RetryLiveProgram', {}, () => GetProgram.invalidate().pipe(Effect.as(Component.noop)));
 const tabDefinitions = programTabs.map(({ value }) => ({ value }));
+const archivePlayerId = 'archive-player';
 
 function schedule<Msg>(h: Html.H<Msg>, entries: typeof Program.Type.upcoming.program, label: string, copy: Copy) {
   return h.section.class('section rule').children(
@@ -123,10 +124,15 @@ export const LivePage = Html.component({
           control.panel({ element: h.div.class('tabs-panel'), value: 'archive' })?.children(
             h.section(
               h.p.class('eyebrow').children(copy.liveArchiveEyebrow), h.h2(copy.liveArchiveTitle),
-              recording && DemoPlayer(h, { key: recording.slug, props: { title: recording.title } }),
+              recording && h.div.id(archivePlayerId).children(DemoPlayer(h, { key: recording.slug, props: { title: recording.title } })),
+              // Each button shows the player for its recording (WAI-ARIA disclosure). Its name includes the title, so
+              // that a screen reader user and the review board can tell the buttons apart.
               h.div.class('archive-list section').children(archive.map(item => h.article.class('archive-item').children(
                 h.div(h.h3(item.title), h.p.class('fine').children(`${item.guest} · ${item.date} · ${item.duration}`)),
-                h.button.class(buttonClass('outline', 'sm')).on('click', LiveMessage.ChoseRecording({ slug: item.slug }))
+                h.button.class(buttonClass('outline', 'sm')).attr('aria-label', playLabel(copy, item.title))
+                  .attr('aria-expanded', item.slug === model.recording ? 'true' : 'false')
+                  .attr('aria-controls', item.slug === model.recording ? archivePlayerId : undefined)
+                  .on('click', LiveMessage.ChoseRecording({ slug: item.slug }))
                   .children(icon(h, Play), copy.livePlayRecording),
               ))),
             ),

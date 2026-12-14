@@ -110,6 +110,12 @@ export const CopySchema = Schema.Struct(
 export const resolveCopy = (overrides: CopyOverrides = {}): Copy => ({ ...defaultCopy, ...overrides });
 
 /** The program tabs. Labels come from the copy, so a variant can rename a tab and keep its declared state. */
+/**
+ * The accessible name of a recording's play button: the visible text first (WCAG 2.5.3, Label in Name), then the
+ * title, so that the buttons have different names.
+ */
+export const playLabel = (copy: Pick<Copy, 'livePlayRecording'>, title: string) => `${copy.livePlayRecording}: ${title}`;
+
 export const programTabs = [
   { value: 'live', label: 'liveTabLive' },
   { value: 'upcoming', label: 'liveTabUpcoming' },

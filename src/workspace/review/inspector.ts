@@ -10,7 +10,7 @@ import {
   SquareDashed, SquareRoundCorner, Strikethrough, Tablet, Tags, Underline, UnfoldHorizontal, UnfoldVertical, Weight, WrapText, type IconNode,
 } from 'lucide';
 import { icon } from '../../ui/icon';
-import { stepText } from '../manifest';
+import { stepsText } from '../manifest';
 import { findChange, interactionsOf, sourceValue, targetsOf, valuesFor, type Selected } from './board-state';
 import { Message } from './board-message';
 import { Interaction, interactionLabel, mediaOptions } from './change-set';
@@ -124,7 +124,7 @@ function componentState(c: Ctx) {
   if (selected.action) return h.p.class('component-state').children('Shows in ', h.strong(selected.action.label));
   if (!selected.context) return null;
   return h.p.class('component-state missing').attr('role', 'note').children(
-    `Shows in ${stepText(selected.context)}. No declared state opens it, so an agent cannot reproduce a change here.`,
+    `Shows in ${stepsText(selected.context)}. No declared state opens it, so an agent cannot reproduce a change here.`,
   );
 }
 

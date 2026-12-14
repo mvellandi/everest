@@ -1,4 +1,4 @@
-import { Schema } from 'effect';
+import { Schema, SchemaGetter } from 'effect';
 import type { AppId } from './apps';
 
 /**
@@ -10,13 +10,20 @@ import type { AppId } from './apps';
  *   result: the dialog named `dialog` is open and visible.
  * - `OpenSelect` presses the combobox named `select`. Its expected result: the list of options that it controls is
  *   open and visible.
+ * - `Expand` presses the button named `button`, which shows content (`aria-expanded`, WAI-ARIA disclosure). Its
+ *   expected result: the button is expanded and the content that it controls is visible.
  */
 export const StateStep = Schema.Union([
   Schema.TaggedStruct('SelectTab', { list: Schema.String, tab: Schema.String }),
   Schema.TaggedStruct('OpenDialog', { trigger: Schema.String, dialog: Schema.String }),
   Schema.TaggedStruct('OpenSelect', { select: Schema.String }),
+  Schema.TaggedStruct('Expand', { button: Schema.String }),
 ]);
 export type StateStep = typeof StateStep.Type;
+
+/** The steps that open one state, outermost first: a control in a state needs the steps of that state first. */
+export const StateSteps = Schema.NonEmptyArray(StateStep);
+export type StateSteps = typeof StateSteps.Type;
 
 /** Tells whether two steps open the same state. */
 export function sameStep(a: StateStep, b: StateStep) {
@@ -24,8 +31,12 @@ export function sameStep(a: StateStep, b: StateStep) {
     case 'SelectTab': return b._tag === 'SelectTab' && a.list === b.list && a.tab === b.tab;
     case 'OpenDialog': return b._tag === 'OpenDialog' && a.trigger === b.trigger && a.dialog === b.dialog;
     case 'OpenSelect': return b._tag === 'OpenSelect' && a.select === b.select;
+    case 'Expand': return b._tag === 'Expand' && a.button === b.button;
   }
 }
+
+/** Tells whether two lists of steps open the same state. */
+export const sameSteps = (a: StateSteps, b: StateSteps) => a.length === b.length && a.every((step, index) => sameStep(step, b[index]!));
 
 /** The step in words, for the board: "the Archive tab of Program states", "the Where to next? dialog". */
 export function stepText(step: StateStep) {
@@ -33,21 +44,35 @@ export function stepText(step: StateStep) {
     case 'SelectTab': return `the ${step.tab} tab of ${step.list}`;
     case 'OpenDialog': return `the ${step.dialog} dialog`;
     case 'OpenSelect': return `the open ${step.select} list`;
+    case 'Expand': return `the content that ${step.button} shows`;
   }
 }
 
-/**
- * A declared component state. The review board records it on a change to an element that exists only in
- * that state, opens the state again before it selects the element, and an agent repeats `step` to
- * reproduce and test the change.
- */
-export const StateAction = Schema.Struct({
+/** The steps in words, outermost first: "the Archive tab of Program states, then the content that Play … shows". */
+export const stepsText = (steps: StateSteps) => steps.map(stepText).join(', then ');
+
+const CurrentAction = Schema.Struct({
   /** Stable ID, for example `program.archive`. */
   id: Schema.String,
   /** A short name for people, for example `Archive tab`. */
   label: Schema.String,
-  step: StateStep,
+  steps: StateSteps,
 });
+
+/** A state from before 2026-12-14 has one `step`. Loading gives its `steps` (no data is rewritten). */
+const OneStepAction = Schema.Struct({ id: Schema.String, label: Schema.String, step: StateStep }).pipe(
+  Schema.decodeTo(CurrentAction, {
+    decode: SchemaGetter.transform(({ step, ...action }) => ({ ...action, steps: [step] as const })),
+    encode: SchemaGetter.transform(({ steps, ...action }) => ({ ...action, step: steps[0] })),
+  }),
+);
+
+/**
+ * A declared component state. The review board records it on a change to an element that exists only in
+ * that state, opens the state again before it selects the element, and an agent repeats `steps` in order to
+ * reproduce and test the change.
+ */
+export const StateAction = Schema.Union([CurrentAction, OneStepAction]);
 export type StateAction = typeof StateAction.Type;
 
 export interface PreviewGroup {

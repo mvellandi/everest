@@ -1,6 +1,6 @@
 import { Schema } from 'effect';
 import { experiences } from '../experiences.dev';
-import { StateAction, sameStep, type PreviewGroup, type StateStep } from '../manifest';
+import { StateAction, sameSteps, type PreviewGroup, type StateSteps } from '../manifest';
 import { Change, Scope, changeKind, textScope } from './change-set';
 import { Selection } from './preview-frame';
 import { sameElement, selectorFor } from './selection';
@@ -202,11 +202,11 @@ export const sourceValue = (values: Pick<Selected, 'before' | 'computed'>, prope
 /** The interaction states that the inspector offers for the selection: Base, then each styled state. */
 export const interactionsOf = (selected: Selected) => ['base' as const, ...selected.states.map(state => state.interaction)];
 
-/** The variant's declared state whose step equals the context, or null. */
-export function actionFor(app: string, variant: string, context: StateStep | null) {
+/** The variant's declared state whose steps equal the context, or null. */
+export function actionFor(app: string, variant: string, context: StateSteps | null) {
   if (!context) return null;
   const actions = appFor(app).groups.find(group => group.id === variant)?.actions ?? [];
-  return actions.find(action => sameStep(action.step, context)) ?? null;
+  return actions.find(action => sameSteps(action.steps, context)) ?? null;
 }
 
 /** The variant's current declaration of a recorded action. A label edit renames the step but keeps the ID. */

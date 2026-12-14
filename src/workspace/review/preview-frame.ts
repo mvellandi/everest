@@ -3,9 +3,9 @@ import { Html } from 'effect/ui/html';
 import { Effect, Queue, Schema, Stream } from 'effect';
 import { ForcedStateSchema, Identity, Interaction, Source, State, Theme, Viewport, forceAttribute } from './change-set';
 import { availableStates, ensureStateTwins, setState } from './state-twins';
-import { startStep, stateOf, stepDone } from './state-steps';
+import { pendingStep, startStep, stateOf } from './state-steps';
 import { ownTextNode, showTexts, sourceText } from './text-drafts';
-import { StateAction, StateStep } from '../manifest';
+import { StateAction, StateSteps } from '../manifest';
 import { NamedColor, namedColors } from './controls/named-colors';
 import { editableProperties, keywordProperties } from './properties';
 import { flowOf, selfAxes, type Parent } from './controls/css';
@@ -86,8 +86,8 @@ export const Selection = Schema.Struct({
   /** The named colors that apply to the element (controls/theme-colors.ts). */
   colors: Schema.Array(NamedColor),
   crumbs: Schema.Array(Schema.Struct({ selector: Schema.String, label: Schema.String })),
-  /** The component state that shows the element, found through accessible roles, or null. */
-  context: Schema.NullOr(StateStep),
+  /** The steps of the component state that shows the element, found through accessible roles, or null. */
+  context: Schema.NullOr(StateSteps),
 });
 /** A style draft in the form that Save writes (queue/edit-source.ts): the variant, its recorded rule, and the value. */
 export const SaveDraft = Schema.Struct({
@@ -436,7 +436,7 @@ function connect(frame: HTMLIFrameElement, initial: typeof FrameConfig.Type, emi
     let sentPath: string | null = null;
     let missing: boolean | undefined;
     let observedRequest: number | undefined;
-    let startedRequest: number | undefined;
+    let startedStep: string | undefined;
     let deadline = 0;
     let timer: number | undefined;
     upsertStyle(doc, 'review-board', frameStyle);
@@ -474,10 +474,14 @@ function connect(frame: HTMLIFrameElement, initial: typeof FrameConfig.Type, emi
         deadline = performance.now() + 5000;
       }
       const onPath = pathOf(win) === config.path;
-      // Open the recorded component state first. A hidden panel can hold a matching element.
+      // Open the recorded component state first, one step at a time: a step's control can show only after the step
+      // before it. A hidden panel can hold a matching element. Each step is pressed once per request, because a second
+      // press can close what the first opened.
       const action = request.action;
-      if (action && onPath && startedRequest !== request.token && startStep(doc, action.step)) startedRequest = request.token;
-      const ready = !action || (startedRequest === request.token && stepDone(doc, action.step));
+      const pending = action && onPath ? pendingStep(doc, action.steps) : -1;
+      const step = `${request.token}:${pending}`;
+      if (action && pending >= 0 && startedStep !== step && startStep(doc, action.steps[pending]!)) startedStep = step;
+      const ready = !action || (onPath && pending < 0);
       const node = onPath && ready ? doc.querySelector(request.selector) : null;
       const more = request.more.map(selector => doc.querySelector(selector));
       if (node && more.every(entry => entry !== null)) {

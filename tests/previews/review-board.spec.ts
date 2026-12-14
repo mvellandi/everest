@@ -733,12 +733,25 @@ test('an element in the Archive tab records its declared state, reopens it, and 
   await waitForSettled(page);
   await expect((await edits(page, 'Pocket Atlas')).locator('li')).toHaveCount(1);
 
-  // A change whose declared state is gone fails with a message instead of selecting a hidden element.
+  // A draft from before 2026-12-14 has one `step`. It still opens its state.
   await page.evaluate(() => {
     const [change] = JSON.parse(localStorage.getItem('review-board:changes')!);
-    change.action = { id: 'program.gone', label: 'Gone tab', step: { ...change.action.step, tab: 'Gone' } };
-    localStorage.setItem('review-board:changes', JSON.stringify([change]));
+    const { steps: [step], ...action } = change.action;
+    localStorage.setItem('review-board:changes', JSON.stringify([{ ...change, action: { ...action, step } }]));
   });
+  await page.reload();
+  await waitForSettled(page);
+  await (await edits(page, 'Pocket Atlas')).locator('li').getByRole('button', { name: 'main › h2', exact: true }).click();
+  await waitForSettled(page);
+  await expect(tabs.getByRole('tab', { name: tabName('archive') })).toHaveAttribute('aria-selected', 'true');
+  await expect(shownIn).toHaveText('Shows in Archive tab');
+
+  // A change whose declared state is gone fails with a message instead of selecting a hidden element.
+  await page.evaluate(([step]) => {
+    const [change] = JSON.parse(localStorage.getItem('review-board:changes')!);
+    change.action = { id: 'program.gone', label: 'Gone tab', steps: [{ ...step, tab: 'Gone' }] };
+    localStorage.setItem('review-board:changes', JSON.stringify([change]));
+  }, programActions[2]!.steps);
   await page.reload();
   await waitForSettled(page);
   await (await edits(page, 'Pocket Atlas')).locator('li').getByRole('button', { name: 'main › h2', exact: true }).click();
@@ -749,13 +762,71 @@ test('an element in the Archive tab records its declared state, reopens it, and 
 
 test('an agent can repeat a declared state step on the plain preview with accessible roles', async ({ page }) => {
   await page.goto('/club-web/#/live');
-  const { step } = programActions.find(action => action.id === 'program.archive')!;
+  const [step] = programActions.find(action => action.id === 'program.archive')!.steps;
   if (step._tag !== 'SelectTab') throw new Error('The Archive state is a tab.');
   const tab = page.getByRole('tablist', { name: step.list }).getByRole('tab', { name: step.tab });
   await tab.click();
   await waitForSettled(page);
   await expect(tab).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByRole('tabpanel', { name: step.tab }).getByRole('heading', { level: 2 }).first()).toBeVisible();
+});
+
+test('an element in the recording player records two steps, and opening the change opens the tab, then the recording', async ({ page }) => {
+  await page.goto(board + '&path=/live');
+  const atlas = frame(page, 'Pocket Atlas');
+  const recording = programActions.find(action => action.id.startsWith('program.recording.'))!;
+  const [tabStep, playStep] = recording.steps;
+  if (tabStep._tag !== 'SelectTab' || playStep?._tag !== 'Expand') throw new Error('A recording is a tab, then a play button.');
+  const tab = atlas.getByRole('tablist', { name: tabStep.list }).getByRole('tab', { name: tabStep.tab });
+  const play = atlas.getByRole('button', { name: playStep.button });
+  const inspector = page.getByRole('region', { name: 'Inspector' });
+  const shownIn = inspector.locator('.component-state');
+  const title = atlas.locator('#archive-player').getByRole('heading', { level: 2 });
+
+  // The reviewer opens Archive, plays the recording, then selects the player's title.
+  await tab.click();
+  await play.click();
+  await waitForSettled(page);
+  await expect(play).toHaveAttribute('aria-expanded', 'true');
+  await page.getByRole('button', { name: 'Select element' }).click();
+  await title.click({ force: true });
+  await waitForSettled(page);
+  await expect(shownIn).toHaveText(`Shows in ${recording.label}`);
+  await inspector.getByLabel('Text color', { exact: true }).fill('#ff0000');
+  await waitForSettled(page);
+  const color = () => title.evaluate(node => getComputedStyle(node).color);
+  await expect.poll(color).toBe('rgb(255, 0, 0)');
+  await expect((await edits(page, 'Pocket Atlas')).locator('li')).toContainText(recording.label);
+
+  // A new board session starts on the Live tab with no player. Opening the change repeats both steps in order.
+  await page.reload();
+  await waitForSettled(page);
+  await expect(tab).toHaveAttribute('aria-selected', 'false');
+  await (await edits(page, 'Pocket Atlas')).locator('li').getByRole('button').first().click();
+  await waitForSettled(page);
+  await expect(tab).toHaveAttribute('aria-selected', 'true');
+  await expect(play).toHaveAttribute('aria-expanded', 'true');
+  await expect(shownIn).toHaveText(`Shows in ${recording.label}`);
+  await expect.poll(color).toBe('rgb(255, 0, 0)');
+  const [stored] = await page.evaluate(() => JSON.parse(localStorage.getItem('review-board:changes')!));
+  expect(stored.action).toEqual(recording);
+});
+
+test('an agent can repeat the two recording steps on the plain preview with accessible roles', async ({ page }) => {
+  await page.goto('/club-web/#/live');
+  for (const action of programActions.filter(entry => entry.id.startsWith('program.recording.'))) {
+    for (const step of action.steps) {
+      if (step._tag === 'SelectTab') await page.getByRole('tablist', { name: step.list }).getByRole('tab', { name: step.tab }).click();
+      else if (step._tag === 'Expand') await page.getByRole('button', { name: step.button }).click();
+      else throw new Error(`A recording has no ${step._tag} step.`);
+    }
+    const [, play] = action.steps;
+    const button = page.getByRole('button', { name: play._tag === 'Expand' ? play.button : '' });
+    await expect(button).toHaveAttribute('aria-expanded', 'true');
+    // The button names the player that it shows, and the player shows the recording's title.
+    const player = page.locator(`#${await button.getAttribute('aria-controls')}`);
+    await expect(player.getByRole('heading', { level: 2 })).toHaveText(action.label.replace(/ recording$/, ''));
+  }
 });
 
 test('an element in the navigation menu records the Dialog state, and opening the change opens the menu first', async ({ page }) => {
@@ -796,7 +867,7 @@ test('an element in the navigation menu records the Dialog state, and opening th
 test('an agent can repeat the Dialog step on the plain preview with accessible roles', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/club-web/#/');
-  const { step } = variantActions['pocket-atlas']![0];
+  const [step] = variantActions['pocket-atlas']![0].steps;
   if (step._tag !== 'OpenDialog') throw new Error('The menu state is a dialog.');
   await page.getByRole('button', { name: step.trigger }).click();
   await expect(page.getByRole('dialog', { name: step.dialog })).toBeVisible();
@@ -836,7 +907,7 @@ test('an option in an open directory filter records the Select state, and openin
   await expect(shownIn).toHaveText(`Shows in ${place} list`);
   await expect.poll(radius).toBe('13px');
   const [stored] = await page.evaluate(() => JSON.parse(localStorage.getItem('review-board:changes')!));
-  expect(stored.action).toEqual({ id: 'members.filter.place', label: `${place} list`, step: { _tag: 'OpenSelect', select: place } });
+  expect(stored.action).toEqual({ id: 'members.filter.place', label: `${place} list`, steps: [{ _tag: 'OpenSelect', select: place }] });
 });
 
 test('an agent can repeat the Select step on the plain preview with accessible roles', async ({ page }) => {
