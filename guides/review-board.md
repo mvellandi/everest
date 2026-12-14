@@ -57,10 +57,10 @@ The URL keeps the open page, the width, and the camera. A URL with `variants` op
 
 A request holds change records of format version 4, defined in `src/workspace/review/change-set.ts`. The development iframe bridge supplies the Effect UI component name and instance path. The `file` and `line` fields are `null`.
 
-The board's own copy of each change (its local draft) also records `element.state`, the state of the owning component instance when the reviewer selected the element. A submitted change does not carry it: the queue sets `element.state` to `null` (`snapshot` in `queue/board-command.ts`), because a request must stay small. An agent gets the component name and instance path, and reproduces the state from the route, the scenario, and the declared component action. The local record has:
+Each change also records `element.state`, the state of the owning component instance when the reviewer selected the element. A submitted change carries it within a budget, because the queue takes at most 256 KB per operation: the changes of one request share 128 KB of state records, at most 32 KB each (`snapshot` in `queue/board-command.ts`). A record that is too large goes without its `entries` (`entries: null`), and a record that is still too large goes as `null`. The record is evidence: the agent reproduces the state from the route, the scenario, and the declared component state (`action.steps`), and can check the Model and props, or replay the entries in a test. The record has:
 
 - `model` and `props`: the instance's Model and props, encoded with its Schemas.
-- `entries`: the instance's message log entries in Wire format. `Story.fromLog(Component, entries, { path })` from `effect/ui/testing` replays them to that state, so an agent can reproduce it in a Story or Scene test.
+- `entries`: the instance's message log entries in Wire format, or `null` when they did not fit the budget. `Story.fromLog(Component, entries, { path })` from `effect/ui/testing` replays them to that state, so an agent can reproduce it in a Story or Scene test.
 - `session` and `seq`: the preview frame's DevTools session and its latest log entry at selection. While that session is open, the `@effect/ui-devtools` MCP tool `show_entry` paints the preview as the reviewer saw it. `resume` returns to the live page.
 
 **CSS and runtime** in the inspector shows the log entry number, the Model, and the props of the selected element's instance.

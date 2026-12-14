@@ -1,14 +1,15 @@
 // The contract between an app, the review board, and an agent (architecture review of 2026-12-13, phases 1 and 2).
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { expect, test } from 'vitest';
+import { Schema } from 'effect';
 import { apps, twitterApp, variantFolder } from '../../src/workspace/apps.ts';
 import { experiences } from '../../src/workspace/experiences.dev.ts';
 import type { ExperienceManifest } from '../../src/workspace/manifest.ts';
 import type { Change } from '../../src/workspace/review/change-set.ts';
 import { catalogOf } from '../../src/workspace/review/contract/catalog.ts';
 import { checkContract, type Files } from '../../src/workspace/review/contract/check.ts';
-import { snapshot } from '../../src/workspace/review/queue/board-command.ts';
-import { appDirectory } from '../../src/workspace/review/queue/protocol.ts';
+import { snapshot, stateBudget, stateShare } from '../../src/workspace/review/queue/board-command.ts';
+import { Draft, appDirectory } from '../../src/workspace/review/queue/protocol.ts';
 import { baseCommit, styleSubmission } from '../support/queue-fixtures.ts';
 
 const disk: Files = {
@@ -61,12 +62,22 @@ test('the check reports declarations that a board operation would fail on', () =
   ]);
 });
 
-test('a submitted change keeps the element and its source, but not the component state', () => {
+test('a submitted change keeps the element, its source, and its state record within the budget', () => {
   const draft = styleSubmission.changes[0];
-  const state = { session: 's', seq: 3, model: { open: true }, props: {}, entries: [] };
+  const entries = [{ _tag: 'Mounted', instance: 1 }, { _tag: 'Update', instance: 1 }];
+  const state = { session: 's', seq: 3, instance: 1, path: '/A[]', component: 'A', model: { open: true }, props: {}, entries };
   const change = { ...draft, url: 'http://localhost:5173' + draft.url, sourceCommit: baseCommit, element: { ...draft.element, state } } as unknown as Change;
-  const submitted = snapshot(change);
-  expect(submitted?.element.state).toBeNull();
+  const submitted = snapshot(change, stateShare(1));
+  expect(submitted?.element.state).toEqual(state);
   expect(submitted?.element.source).toEqual(draft.element.source);
   expect(submitted?.element.selector).toBe(draft.element.selector);
+  expect(Schema.decodeUnknownSync(Draft)(submitted).element.state).toEqual(state);
+
+  // Too large with its entries: the record goes without them. Too large without them: no record.
+  const size = (value: unknown) => JSON.stringify(value).length;
+  expect(snapshot(change, size(state) - 1)?.element.state).toEqual({ ...state, entries: null });
+  expect(snapshot(change, size({ ...state, entries: null }) - 1)?.element.state).toBeNull();
+  // One submission holds at most `stateBudget` bytes of records, so many changes share it.
+  expect(stateShare(1)).toBe(32 * 1024);
+  expect(stateShare(16) * 16).toBeLessThanOrEqual(stateBudget);
 });

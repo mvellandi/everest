@@ -23,7 +23,7 @@ import { mapView, tileButton } from './map/map-view';
 import { closePage, compareVariants, openPage, openTile, proposalForPage, showingMap, tileFor } from './map/pages';
 import { sameElement, selectorFor } from './selection';
 import {
-  CloseCandidate, closedBatchStatuses, currentRequest, editBatchOf, OpenCandidate, PlanText, QueueCommand, reopenRequest, retireClosed, snapshot,
+  CloseCandidate, closedBatchStatuses, currentRequest, editBatchOf, OpenCandidate, PlanText, QueueCommand, reopenRequest, retireClosed, snapshot, stateShare,
   unsubmitted,
 } from './queue/board-command';
 import { BatchRecord, Commit, changeKind, queueChangedEvent, type QueueView } from './queue/protocol';
@@ -87,13 +87,14 @@ const recordChanges = Command.make('RecordReviewChanges', { args: { changes: Sch
 /** The queue sets for unsubmitted changes: one set per variant, or a status that explains why none can go. */
 function submissionOf(model: Board, entries: readonly Change[]) {
   const queue = model.queue!;
-  const changes = entries.map(snapshot);
-  if (changes.some(change => !change)) return { status: 'A change has no source commit. Select its element again, then submit.', sets: [] };
-  const drafts = changes.filter(change => change !== null);
+  if (entries.some(change => !snapshot(change))) return { status: 'A change has no source commit. Select its element again, then submit.', sets: [] };
   // One request per variant and kind (text, style, note), so that each request has one procedure and one write scope.
-  const keys = [...new Set(drafts.map(change => JSON.stringify([change.variant, changeKind(change)])))];
+  // The changes of one request share its budget for state records.
+  const keyOf = (change: Change) => JSON.stringify([change.variant, changeKind(change)]);
+  const keys = [...new Set(entries.map(keyOf))];
   const sets = keys.map(key => {
-    const set = drafts.filter(change => JSON.stringify([change.variant, changeKind(change)]) === key);
+    const group = entries.filter(change => keyOf(change) === key);
+    const set = group.map(change => snapshot(change, stateShare(group.length))!);
     return { changes: set, existing: currentRequest(queue.requests, set) };
   });
   return { status: sets.length > 1 ? 'Submitting requests…' : 'Submitting request…', sets };

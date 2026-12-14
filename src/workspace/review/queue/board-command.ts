@@ -1,7 +1,7 @@
 import { Command } from 'effect/ui';
 import { Effect, Layer, Schema } from 'effect';
 import { Message } from '../board-message';
-import { loadChanges, saveChanges, type Change } from '../change-set';
+import { loadChanges, saveChanges, type Change, type State } from '../change-set';
 import { ReviewQueue } from './client';
 import { BatchRecord, Commit, Draft, EditInput, QueueView, Reference, RequestRecord, type Submission } from './protocol';
 
@@ -27,17 +27,46 @@ function localPath(raw: string) {
   return url.pathname + url.search + url.hash;
 }
 
-/** The submitted copy of a draft. The queue checks that the checkout includes the draft's source commit. */
-export function snapshot(change: Change): Draft | null {
-  if (!change.theme || !change.sourceCommit) return null;
-  return { ...change, theme: change.theme, url: localPath(change.url), element: { ...change.element, state: null } };
+/**
+ * The bytes of state records that one submission may hold. The queue takes at most 256 KB per operation
+ * (queue/service.ts), and the rest of a change is small.
+ */
+export const stateBudget = 128 * 1024;
+/** The bytes of one change's state record, also when its submission has few changes. */
+const stateCap = 32 * 1024;
+
+const bytes = (value: unknown) => new TextEncoder().encode(JSON.stringify(value)).length;
+
+/** The state record that goes with a submitted change, in at most `budget` bytes: whole, without its log entries, or null. */
+export function boundedState(state: State | null, budget: number): State | null {
+  if (!state) return null;
+  if (bytes(state) <= budget) return state;
+  const lean = { ...state, entries: null };
+  return bytes(lean) <= budget ? lean : null;
 }
 
+/** The share of `stateBudget` for each change of a submission with `count` changes. */
+export const stateShare = (count: number) => Math.min(stateCap, Math.floor(stateBudget / Math.max(count, 1)));
+
+/**
+ * The submitted copy of a draft, with its state record in at most `budget` bytes (`boundedState`). An agent reads the
+ * owning instance's Model and props, and replays the entries with `Story.fromLog`. The queue checks that the checkout
+ * includes the draft's source commit.
+ */
+export function snapshot(change: Change, budget = 0): Draft | null {
+  if (!change.theme || !change.sourceCommit) return null;
+  return {
+    ...change, theme: change.theme, url: localPath(change.url),
+    element: { ...change.element, state: boundedState(change.element.state, budget) },
+  };
+}
+
+/** Tells whether a request holds the draft unchanged. The state record is evidence, so the comparison leaves it out. */
 function sameDraft(change: Change, recorded: Draft) {
   if (change.id !== recorded.id || change.updatedAt !== recorded.updatedAt) return false;
   const candidate = snapshot(change);
   if (!candidate) return false;
-  const normalize = Schema.decodeUnknownSync(Draft);
+  const normalize = (draft: Draft) => Schema.decodeUnknownSync(Draft)({ ...draft, element: { ...draft.element, state: null } });
   return JSON.stringify(normalize(candidate)) === JSON.stringify(normalize(recorded));
 }
 

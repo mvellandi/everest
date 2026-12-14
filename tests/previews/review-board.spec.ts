@@ -497,7 +497,7 @@ test('Send gives a note to the agent as its own batch; Withdraw moves it to Hist
   const request = view.requests.find(record => batch.kind === 'agent' && record.id === batch.input.requests[0].id)!;
   expect(request.submission.changes[0]).toMatchObject({
     url: fieldDirectory, theme: 'light', routeId: 'members', viewport: { width: 390, height: 844 },
-    scope: { instances: 'one', media: '(max-width: 480px)' }, element: { reviewKey: 'mina-rao', state: null }, note,
+    scope: { instances: 'one', media: '(max-width: 480px)' }, element: { reviewKey: 'mina-rao', state: { component: 'MemberCard' } }, note,
   });
   expect(queueCli<RequestRecord>(base, 'submit', { submission: request.submission })).toEqual(request);
   // The test queue gives out no worktrees.
@@ -931,6 +931,13 @@ test('Request change saves the note and sends it at once; value edits stay in Ed
   await expect(status(page)).toHaveText('Sent to the agent.');
   const listed = queueCli<{ batch: { id: string; revision: number; input: { kind: string } }; requests: RequestRecord[] }[]>(baseURL!, 'list');
   expect(listed.map(entry => [entry.batch.input.kind, entry.requests[0].submission.changes[0].note])).toEqual([['note', note]]);
+  // The agent gets the owning instance's state record, and its log entries replay to that state.
+  const { element } = listed[0].requests[0].submission.changes[0];
+  expect(element.state).toMatchObject({ component: 'MemberCard', path: element.source!.instancePath, model: expect.anything() });
+  // The queue stores entries as JSON; Story.fromLog decodes them.
+  const replay = Story.fromLog(MemberCard, element.state!.entries as Parameters<typeof Story.fromLog>[1], { path: element.state!.path });
+  expect(replay.divergence).toBeUndefined();
+  expect(replay.props.member.slug).toBe('mina-rao');
   await expect(page.getByRole('group', { name: 'member-card (mina-rao)' })).toContainText('waiting for the agent');
   const drafts = await edits(page, 'Field Quest');
   await expect(drafts.locator('li')).toHaveCount(2);

@@ -20,7 +20,6 @@ export const Draft = Schema.Struct({
   ...Change.fields,
   theme: Theme,
   sourceCommit: Schema.optionalKey(Commit),
-  element: Schema.Struct({ ...Change.fields.element.fields, state: Schema.Null }),
 });
 export type Draft = typeof Draft.Type;
 export const Submission = Schema.Struct({

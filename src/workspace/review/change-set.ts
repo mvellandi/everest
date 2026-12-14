@@ -60,7 +60,11 @@ export const Source = Schema.Struct({
 
 export const Viewport = Schema.Struct({ width: Schema.Int, height: Schema.Int });
 
-/** The owning instance's recorded state at selection: its encoded Model and props, and its Wire log entries. */
+/**
+ * The owning instance's recorded state at selection: its encoded Model and props, and its Wire log entries.
+ * `Story.fromLog(Component, entries, { path })` replays the entries to that state. `entries` is null in a submitted
+ * copy whose log was too large for the queue (queue/board-command.ts `snapshot`); the Model and props still show it.
+ */
 export const State = Schema.Struct({
   session: Schema.String,
   seq: Schema.Int,
@@ -69,8 +73,9 @@ export const State = Schema.Struct({
   component: Schema.String,
   model: Schema.Json,
   props: Schema.Json,
-  entries: Schema.Array(Schema.Json),
+  entries: Schema.NullOr(Schema.Array(Schema.Json)),
 });
+export type State = typeof State.Type;
 
 export const Theme = Schema.Literals(['light', 'dark']);
 
